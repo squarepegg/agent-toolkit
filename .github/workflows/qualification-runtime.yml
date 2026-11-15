@@ -1,0 +1,52 @@
+name: qualification runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: ["evals/qualification-runtime-20261115"]
+permissions:
+  contents: read
+jobs:
+  evidence-gated-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TLA2TOOLS_JAR: ${{ github.workspace }}/tla2tools.jar
+      PAR: "3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install pyyaml==6.0.2
+      - run: git config --global user.email ci@example.com && git config --global user.name ci
+      - name: Verified TLC dependency
+        run: |
+          curl -sfL -o "$TLA2TOOLS_JAR" https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $TLA2TOOLS_JAR" | sha256sum -c -
+      - name: Full evaluator suite
+        run: bash skills/evidence-gated/tests/eval-test.sh
+      - name: Every planted defect must fail its named check
+        run: bash skills/evidence-gated/tests/planted-bugs.sh
+  sdlc-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SDLC_SANDBOX_BACKEND: docker
+      SDLC_DOCKER_CPUS: "2"
+      SDLC_DOCKER_ROLE_CPUS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: pip install pyyaml==6.0.2
+      - run: npm install -g @ast-grep/cli@0.39.9
+      - run: git config --global user.email ci@example.com && git config --global user.name ci
+      - name: Build pinned enforcement images and warm trusted dependency cache
+        run: bash skills/adversarial-sdlc/scripts/docker/build.sh
+      - name: Full local fake-role lifecycle through real enforcement
+        run: bash skills/adversarial-sdlc/tests/selftest.sh
+      - name: Enforcement mutation gate
+        run: python3 skills/adversarial-sdlc/tests/mutation_check.py
