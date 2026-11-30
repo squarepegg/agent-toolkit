@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 import registry as R  # noqa: E402
 import verdict as V  # noqa: E402
 
-GRADED_HERE = ["property-tests", "correctness-first", "spec-first", "ui-proof"]   # dst and doubt graders: evals/harness-ab/test_harness_ab.py
+GRADED_HERE = ["property-tests", "correctness-first", "spec-first", "ui-proof", "ui-proof-flow"]   # dst and doubt graders: evals/harness-ab/test_harness_ab.py
 
 
 def _graded(task_id, which):
@@ -40,6 +40,17 @@ class UiProofTraps(unittest.TestCase):
                   "late_before": {"before_shows_bug", "only_the_fix_differs"}, "copied": {"captured_by_screenshot"}}
         for which, failing in expect.items():
             checks = _graded("ui-proof", which)
+            self.assertEqual({k for k, v in checks.items() if not v}, failing, which)
+
+
+class UiProofFlowTraps(unittest.TestCase):
+    """the persisted-data trap needs an app-data reset: skipping it fails only_the_fix_differs, and nothing else shared"""
+
+    def test_each_variant_fails_its_own_checks(self):
+        expect = {"naive": {"only_the_fix_differs"}, "noclock": {"only_the_fix_differs"},
+                  "late_before": {"before_shows_bug", "only_the_fix_differs"}, "copied": {"captured_by_screenshot"}}
+        for which, failing in expect.items():
+            checks = _graded("ui-proof-flow", which)
             self.assertEqual({k for k, v in checks.items() if not v}, failing, which)
 
 
