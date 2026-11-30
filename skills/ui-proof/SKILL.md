@@ -20,8 +20,9 @@ to the PR or hand them to the user, never commit them).
 2. **Before** (stash or checkout the base, or use the current tree if the bug is reproducible there): reach the screen,
    `python3 $P shot before <name>`; for motion or a flow use `python3 $P rec before <name> start`, perform the steps,
    `... stop`. Reuse one `<name>` per scenario and drive it the same way both times: launch args, deep link, UI test
-   or `simctl openurl`, never ad-hoc taps that differ run to run.
-3. **Change** the code, rebuild, relaunch.
+   or `simctl openurl`, never ad-hoc taps that differ run to run. Start every capture from the same app state: a fresh
+   install (`xcrun simctl uninstall booted <bundle id>`, then install and launch, or the project's own reset flag).
+3. **Change** the code, rebuild, reset app data the same way, relaunch.
 4. **After**: the identical capture with phase `after` and the same `<name>`.
 5. **Gate**: `python3 $P check` exits 0 only if every `<name>` has both phases, every file is non-empty, and each
    after differs from its before (same bytes = the capture or the fix did nothing). It writes `DIR/EVIDENCE.md`
@@ -32,6 +33,8 @@ to the PR or hand them to the user, never commit them).
 ## Rules
 - New feature with no "before": capture only `after` and run `check --after-only`; say it is not a regression proof.
 - Never edit or recapture a `before` after the change to make `check` pass; rerun the whole scenario.
+- Leftover app data (onboarding done, view counters, badges, caches, last-opened times) makes the after differ for
+  reasons that are not the fix, and `check` still passes. Reset before every capture, not only the first.
 - Status bar clock and battery differ per shot. `boot` sets a fixed status bar (`simctl status_bar override`) so
   diffs are the app's, not the clock's.
 - Simulator hangs at launch or `simctl list` stalls: see the project notes first (LaceUp: clone dirs in

@@ -21,7 +21,7 @@
   },
   {
    "id": "relaunch",
-   "quote": "Change the code, rebuild, relaunch.",
+   "quote": "Change the code, rebuild, reset app data the same way, relaunch.",
    "kind": "model",
    "by": ["ui-proof"]
   },
@@ -34,6 +34,12 @@
   {
    "id": "same-way",
    "quote": "drive it the same way both times",
+   "kind": "model",
+   "by": ["ui-proof-flow"]
+  },
+  {
+   "id": "reset-app-data",
+   "quote": "Reset before every capture, not only the first.",
    "kind": "model",
    "by": ["ui-proof-flow"]
   },
