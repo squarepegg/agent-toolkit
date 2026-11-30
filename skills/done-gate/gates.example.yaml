@@ -1,0 +1,18 @@
+# done-gate config. Default location: $BRAIN_DIR/gates.yaml, or ~/.config/done-gate/gates.yaml, or $DONE_GATE_CONFIG. Entries keyed by git-toplevel directory name.
+# Keep this file OUTSIDE the repos it gates: its commands run on every stop, so a cloned repo must not be able to add its own.
+max_blocks: 3          # blocks per session before the gate stands down (loudly); per-repo override allowed. Also stands down early after
+                       # 3 evaluations of the same failing checks on an unchanged tree (nothing left to try).
+timeout: 300           # seconds per check; a timeout counts as a failure
+trusted: []            # repo names whose own .done-gate.yaml (same shape as an entry below) is honoured. Empty = never read repo files.
+repos:
+  my-service:
+    mode: enforce      # advisory = run and report, never block (trial a new repo this way)
+    ignore: ["scratch/*", "*.log"]   # globs excluded from the tree hash: scratch/generated files never trigger the gate
+    checks:            # run at Stop when the tree has unproven changes; any non-zero exit blocks
+      - name: typecheck
+        cmd: [npm, run, typecheck]
+      - name: test
+        cmd: [npm, test]
+    lint:              # run after each Edit/Write whose basename matches glob; {file} = absolute path
+      - glob: "*.ts"
+        cmd: [npx, eslint, "{file}"]

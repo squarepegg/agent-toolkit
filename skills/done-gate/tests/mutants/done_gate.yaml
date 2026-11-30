@@ -1,0 +1,249 @@
+target: scripts/done_gate.py
+tests: tests/test_done_gate.py
+mutants:
+- id: tail-length-off-by-one
+  old: TAIL = 40
+  new: TAIL = 39
+- id: tail-too-long
+  old: TAIL = 40
+  new: TAIL = 400
+- id: default-blocks-two
+  old: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 2
+  new: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 2, 300, 60, 2
+- id: default-blocks-four
+  old: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 2
+  new: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 4, 300, 60, 2
+- id: stuck-after-one-repeat
+  old: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 2
+  new: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 1
+- id: stuck-after-three-repeats
+  old: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 2
+  new: DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 3
+- id: non-mapping-config-accepted
+  old: return v if isinstance(v, dict) else {}
+  new: return v
+- id: bad-yaml-fatal
+  old: '    except Exception: return {}
+
+
+    def config_path'
+  new: '    except OSError: return {}
+
+
+    def config_path'
+- id: brain-dir-config-ignored
+  old: os.environ.get("BRAIN_DIR") and os.path.join(os.environ["BRAIN_DIR"], "gates.yaml")
+  new: None
+- id: home-config-ignored
+  old: 'os.path.expanduser("~/.config/done-gate/gates.yaml")):'
+  new: 'None):'
+- id: env-config-ignored
+  old: (os.environ.get("DONE_GATE_CONFIG"), os.environ.get("BRAIN_DIR")
+  new: (None, os.environ.get("BRAIN_DIR")
+- id: missing-config-accepted
+  old: 'if p and os.path.exists(p): return p'
+  new: 'if p: return p'
+- id: state-env-ignored
+  old: 'if os.environ.get("DONE_GATE_STATE"): return os.environ["DONE_GATE_STATE"]'
+  new: pass
+- id: state-brain-dir-ignored
+  old: 'if os.environ.get("BRAIN_DIR"): return os.path.join(os.environ["BRAIN_DIR"], ".cache")'
+  new: pass
+- id: state-tempdir-fallback-wrong
+  old: os.path.join(tempfile.gettempdir(), "done-gate")
+  new: os.path.join(tempfile.gettempdir(), "gate")
+- id: toplevel-not-stripped
+  old: return out.strip() if out else None
+  new: return out if out else None
+- id: ignore-basename-dropped
+  old: fnmatch.fnmatch(path, g) or fnmatch.fnmatch(os.path.basename(path), g)
+  new: fnmatch.fnmatch(path, g)
+- id: ignore-path-dropped
+  old: fnmatch.fnmatch(path, g) or fnmatch.fnmatch(os.path.basename(path), g)
+  new: fnmatch.fnmatch(os.path.basename(path), g)
+- id: rename-skips-no-token
+  old: i += 2 if st[0] in "RC" else 1
+  new: i += 1
+- id: untracked-dirs-collapsed
+  old: '"status", "--porcelain", "-uall", "-z"'
+  new: '"status", "--porcelain", "-z"'
+- id: status-not-nul-separated
+  old: '"status", "--porcelain", "-uall", "-z"'
+  new: '"status", "--porcelain", "-uall"'
+- id: ignore-not-applied-in-fingerprint
+  old: 'if ignored(path, ignore): continue'
+  new: pass
+- id: relevant-count-dropped
+  old: n += 1; h.update
+  new: h.update
+- id: content-not-hashed
+  old: 'with open(os.path.join(root, path), "rb") as fh: h.update(fh.read())'
+  new: pass
+- id: path-not-hashed
+  old: h.update(f"{st}\0{path}\0".encode())
+  new: h.update(f"{st}\0".encode())
+- id: clean-tree-hashes
+  old: return h.hexdigest() if n else None
+  new: return h.hexdigest()
+- id: timeout-passes
+  old: 'except subprocess.TimeoutExpired: return False, f"timed out after {timeout}s", "timeout"'
+  new: 'except subprocess.TimeoutExpired: return True, "", 0'
+- id: missing-binary-passes
+  old: 'except OSError as e: return False, str(e), "error"'
+  new: 'except OSError as e: return True, "", 0'
+- id: nonzero-exit-passes
+  old: return r.returncode == 0, ((r.stdout
+  new: return True, ((r.stdout
+- id: stderr-dropped
+  old: ((r.stdout or "") + (r.stderr or ""))
+  new: (r.stdout or "")
+- id: session-id-unsanitised
+  old: sid = re.sub(r"[^A-Za-z0-9_-]", "", str(payload.get("session_id") or "")) or "unknown"
+  new: sid = str(payload.get("session_id") or "") or "unknown"
+- id: missing-session-id-empty
+  old: '"", str(payload.get("session_id") or "")) or "unknown"'
+  new: '"", str(payload.get("session_id") or ""))'
+- id: corrupt-state-fatal
+  old: '    except Exception: return {}
+
+
+    def save_state'
+  new: '    except OSError: return {}
+
+
+    def save_state'
+- id: state-dir-not-created
+  old: "os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path"
+  new: with open(path
+- id: untrusted-local-config-read
+  old: 'if name in (cfg.get("trusted") or []):'
+  new: 'if True:'
+- id: trusted-never-read
+  old: 'if name in (cfg.get("trusted") or []):'
+  new: 'if False:'
+- id: local-config-ignored
+  old: 'if local: entry = local'
+  new: pass
+- id: entry-setting-ignored
+  old: 'def setting(entry, cfg, key, default): return entry.get(key, cfg.get(key, default))'
+  new: 'def setting(entry, cfg, key, default): return cfg.get(key, default)'
+- id: global-setting-ignored
+  old: 'def setting(entry, cfg, key, default): return entry.get(key, cfg.get(key, default))'
+  new: 'def setting(entry, cfg, key, default): return entry.get(key, default)'
+- id: unconfigured-repo-gated
+  old: "if not entry or not entry.get(\"checks\"): return None\n    fp"
+  new: "if not entry: return None\n    fp"
+- id: global-ignore-dropped
+  old: fingerprint(root, entry.get("ignore", cfg.get("ignore")))
+  new: fingerprint(root, entry.get("ignore"))
+- id: clean-tree-checked
+  old: 'if fp is None: return None'
+  new: pass
+- id: proven-tree-rechecked
+  old: 'if st.get("passed") == fp: return None'
+  new: pass
+- id: any-tree-counts-as-proven
+  old: 'if st.get("passed") == fp: return None'
+  new: 'if st.get("passed"): return None'
+- id: pass-not-remembered
+  old: 'save_state(sp, {"passed": fp}); return None'
+  new: return None
+- id: pass-keeps-block-budget
+  old: 'save_state(sp, {"passed": fp}); return None'
+  new: st["passed"] = fp; save_state(sp, st); return None
+- id: unnamed-check-unlabelled
+  old: c.get("name") or " ".join(c["cmd"])
+  new: c.get("name") or "check"
+- id: only-first-failure-reported
+  old: body = "\n\n".join(failures)
+  new: body = failures[0]
+- id: advisory-blocks
+  old: "== \"advisory\":\n        return {\"systemMessage\""
+  new: "== \"never\":\n        return {\"systemMessage\""
+- id: always-advisory
+  old: "if setting(entry, cfg, \"mode\", \"enforce\") == \"advisory\":\n        return {\"systemMessage\""
+  new: "if True:\n        return {\"systemMessage\""
+- id: stuck-signature-ignores-checks
+  old: sig = "|".join(sorted(failed))
+  new: sig = "x"
+- id: stuck-ignores-tree
+  old: (st.get("sig"), st.get("fp")) == (sig, fp)
+  new: (st.get("sig"),) == (sig,)
+- id: stuck-ignores-signature
+  old: (st.get("sig"), st.get("fp")) == (sig, fp)
+  new: (st.get("fp"),) == (fp,)
+- id: repeats-never-reset
+  old: if (st.get("sig"), st.get("fp")) == (sig, fp) else 0
+  new: if True else 0
+- id: stuck-never-triggers
+  old: 'if repeats >= STUCK_REPEATS:'
+  new: 'if False:'
+- id: stuck-message-hides-reason
+  old: 'standing down, no progress: the same checks'
+  new: 'standing down: the same checks'
+- id: budget-off-by-one
+  old: 'if blocks >= limit:'
+  new: 'if blocks > limit:'
+- id: budget-never-ends
+  old: 'if blocks >= limit:'
+  new: 'if False:'
+- id: block-count-not-recorded
+  old: st["blocks"] = blocks + 1; save_state(sp, st)
+  new: save_state(sp, st)
+- id: standdown-claims-verified
+  old: checks still FAIL, work is NOT verified
+  new: checks still FAIL
+- id: block-count-shown-zero-based
+  old: checks failed ({blocks + 1}/{limit})
+  new: checks failed ({blocks}/{limit})
+- id: lint-without-config-runs
+  old: 'if not entry or not entry.get("lint") or not f: return None'
+  new: 'if not entry or not f: return None'
+- id: lint-without-file-runs
+  old: 'if not entry or not entry.get("lint") or not f: return None'
+  new: 'if not entry or not entry.get("lint"): return None'
+- id: lint-outside-repo
+  old: 'if not f.startswith(os.path.realpath(root) + os.sep): return None'
+  new: pass
+- id: lint-sibling-prefix-repo
+  old: 'if not f.startswith(os.path.realpath(root) + os.sep): return None'
+  new: 'if not f.startswith(os.path.realpath(root)): return None'
+- id: lint-symlink-unresolved
+  old: f = os.path.realpath(f)
+  new: f = os.path.abspath(f)
+- id: lint-missing-file-runs
+  old: 'if not os.path.exists(f): return None'
+  new: pass
+- id: lint-glob-ignored
+  old: 'if not fnmatch.fnmatch(os.path.basename(f), rule["glob"]): continue'
+  new: pass
+- id: lint-file-placeholder-unreplaced
+  old: a.replace("{file}", f) for a in rule["cmd"]
+  new: a for a in rule["cmd"]
+- id: lint-failure-ignored
+  old: 'if ok: continue'
+  new: continue
+- id: lint-first-rule-only
+  old: 'if ok: continue'
+  new: 'if ok: return None'
+- id: lint-advisory-blocks
+  old: 'if setting(entry, cfg, "mode", "enforce") == "advisory": return {"hookSpecificOutput"'
+  new: 'if False: return {"hookSpecificOutput"'
+- id: lint-message-hides-file
+  old: lint failed on {os.path.relpath(f, root)} (exit {code})
+  new: lint failed (exit {code})
+- id: cli-modes-swapped
+  old: 'fn = {"stop": stop, "edit": edit}.get(mode)'
+  new: 'fn = {"stop": edit, "edit": stop}.get(mode)'
+- id: cli-unknown-mode-ok
+  old: 'if not fn: print(__doc__); return 2'
+  new: 'if not fn: print(__doc__); return 0'
+- id: cli-output-dropped
+  old: 'if out: print(json.dumps(out))'
+  new: pass
+- id: cli-bad-stdin-fatal
+  old: '    except Exception: payload = {}'
+  new: '    except KeyboardInterrupt: payload = {}'
+- id: cli-missing-cwd-uses-nothing
+  old: toplevel(payload.get("cwd") or os.getcwd())
+  new: toplevel(payload.get("cwd"))

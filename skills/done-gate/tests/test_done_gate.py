@@ -1,0 +1,249 @@
+"""done_gate: Stop-hook completion gate and PostToolUse lint feedback. Real git repos, real subprocesses, no mocks.
+Run: python3 tests/test_done_gate.py """
+import json, os, shutil, subprocess, sys, tempfile, unittest, yaml
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # skills/done-gate
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.dont_write_bytecode = True
+import done_gate
+
+def sh(cwd, *a): subprocess.run(a, cwd=cwd, check=True, capture_output=True)
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        self.brain = tempfile.mkdtemp()
+        for k, v in (("DONE_GATE_CONFIG", f"{self.brain}/gates.yaml"), ("DONE_GATE_STATE", f"{self.brain}/state")): os.environ[k] = v
+        os.environ.pop("BRAIN_DIR", None)
+        self.repo = os.path.join(tempfile.mkdtemp(), "proj"); os.makedirs(self.repo)
+        for c in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]): sh(self.repo, "git", *c)
+        open(f"{self.repo}/a.txt", "w").write("1"); sh(self.repo, "git", "add", "."); sh(self.repo, "git", "commit", "-qm", "init")
+        self.flag = os.path.join(self.repo, "ok.flag")
+        self.cfg(checks=[{"name": "flag", "cmd": ["test", "-f", "ok.flag"]}], lint=[{"glob": "*.py", "cmd": ["python3", "-m", "py_compile", "{file}"]}])
+        self.payload = {"session_id": "s1", "cwd": self.repo}
+
+    def cfg(self, trusted=(), **entry):
+        top = {"max_blocks": entry.pop("max_blocks", 2), "repos": {"proj": entry}, "trusted": list(trusted)}
+        yaml.safe_dump(top, open(f"{self.brain}/gates.yaml", "w"))
+
+    def dirty(self, text="2"): open(f"{self.repo}/a.txt", "w").write(text)
+
+    def test_failing_check_on_dirty_tree_blocks_with_output_and_exit_code(self):
+        self.cfg(checks=[{"name": "boom", "cmd": ["sh", "-c", "echo bad-thing; exit 3"]}]); self.dirty()
+        out = done_gate.stop(self.payload)
+        self.assertEqual(out["decision"], "block"); self.assertIn("bad-thing", out["reason"]); self.assertIn("exit 3", out["reason"]); self.assertIn("boom", out["reason"])
+
+    def test_clean_tree_unconfigured_repo_and_no_checks_are_silent(self):
+        self.assertIsNone(done_gate.stop(self.payload))                      # clean tree: nothing to prove, check not even run
+        self.dirty(); self.assertEqual(done_gate.stop(self.payload)["decision"], "block")
+        yaml.safe_dump({"repos": {"other": {"checks": [{"cmd": ["false"]}]}}}, open(f"{self.brain}/gates.yaml", "w"))
+        self.assertIsNone(done_gate.stop(self.payload))                      # no entry for this repo
+        self.cfg(lint=[]); self.assertIsNone(done_gate.stop(self.payload))   # entry without checks
+        os.remove(f"{self.brain}/gates.yaml"); self.assertIsNone(done_gate.stop(self.payload))   # no config at all
+        self.assertIsNone(done_gate.stop({"session_id": "s", "cwd": tempfile.mkdtemp()}))        # not a git repo
+
+    def test_passing_check_is_remembered_until_the_tree_changes_again(self):
+        self.dirty(); open(self.flag, "w").write("x")
+        self.assertIsNone(done_gate.stop(self.payload))
+        os.remove(self.flag)                                                             # would fail now, but the tree fingerprint changed only by the flag itself:
+        self.dirty("3")                                                                  # edit after the pass -> re-run -> fail
+        self.assertEqual(done_gate.stop(self.payload)["decision"], "block")
+
+    def test_untracked_new_file_content_changes_the_fingerprint(self):
+        open(f"{self.repo}/new.txt", "w").write("a"); f1 = done_gate.fingerprint(self.repo)
+        open(f"{self.repo}/new.txt", "w").write("b"); self.assertNotEqual(f1, done_gate.fingerprint(self.repo))
+
+    def test_budget_exhaustion_stands_down_loudly_and_never_passes_silently(self):
+        self.cfg(checks=[{"cmd": ["false"]}], max_blocks=2)
+        res = []
+        for i in range(3): self.dirty(f"v{i}"); res.append(done_gate.stop(self.payload))        # tree moves, so progress-less "stuck" is not what ends it
+        self.assertEqual([("decision" in r) for r in res], [True, True, False]); self.assertIn("(1/2)", res[0]["reason"]); self.assertIn("(2/2)", res[1]["reason"])
+        self.assertIn("standing down after 2 blocks; checks still FAIL, work is NOT verified", res[2]["systemMessage"])
+        self.dirty("v3"); self.assertIn("after 2 blocks", done_gate.stop(self.payload)["systemMessage"])   # stays stood down for the session
+        other = dict(self.payload, session_id="s2"); self.dirty("v4"); self.assertEqual(done_gate.stop(other)["decision"], "block")   # budget is per session
+
+    def test_timeout_and_missing_binary_are_failures(self):
+        self.dirty()
+        self.cfg(checks=[{"name": "slow", "cmd": ["sleep", "5"]}]); yaml.safe_dump({"timeout": 1, "repos": {"proj": {"checks": [{"name": "slow", "cmd": ["sleep", "5"]}]}}}, open(f"{self.brain}/gates.yaml", "w"))
+        out = done_gate.stop(self.payload); self.assertIn("timed out", out["reason"])
+        self.cfg(checks=[{"name": "ghost", "cmd": ["no-such-binary-xyz"]}]); self.assertEqual(done_gate.stop(dict(self.payload, session_id="s3"))["decision"], "block")
+
+    def test_output_is_tailed(self):
+        self.cfg(checks=[{"cmd": ["sh", "-c", "seq 1 500; exit 1"]}]); self.dirty()
+        r = done_gate.stop(self.payload)["reason"]; self.assertIn("500", r); self.assertIn("\n461\n", r); self.assertNotIn("\n460\n", r)   # exactly the last 40 lines
+        self.assertIn("### sh -c", r)                                                    # an unnamed check is labelled by its command
+
+    def test_lint_feeds_back_failure_for_matching_file_only(self):
+        bad, good, txt = (f"{self.repo}/{n}" for n in ("bad.py", "good.py", "x.txt"))
+        open(bad, "w").write("def (:\n"); open(good, "w").write("x = 1\n"); open(txt, "w").write("def (:\n")
+        ev = lambda f: done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": f}})
+        out = ev(bad); self.assertEqual(out["decision"], "block"); self.assertIn("bad.py", out["reason"])
+        self.assertIsNone(ev(good)); self.assertIsNone(ev(txt))                          # clean file; non-matching glob
+        self.assertIsNone(ev(f"{self.repo}/missing.py")); self.assertIsNone(ev("/etc/hosts"))   # absent file; outside the repo
+
+    def test_repo_local_config_is_ignored_unless_the_repo_is_trusted(self):
+        open(f"{self.repo}/.done-gate.yaml", "w").write("checks:\n  - {name: local, cmd: [sh, -c, 'echo from-local; exit 1']}\n"); self.dirty()
+        self.cfg(checks=[{"name": "flag", "cmd": ["true"]}])
+        self.assertIsNone(done_gate.stop(self.payload))                                  # untrusted: the local file never runs
+        self.cfg(trusted=["proj"], checks=[{"name": "flag", "cmd": ["true"]}])
+        self.assertIn("from-local", done_gate.stop(dict(self.payload, session_id="s9"))["reason"])
+        self.cfg(trusted=["other"], checks=[{"name": "flag", "cmd": ["true"]}]); self.assertIsNone(done_gate.stop(dict(self.payload, session_id="s8")))
+
+    def test_ignored_paths_do_not_trigger_or_change_the_tree_hash(self):
+        self.cfg(checks=[{"cmd": ["false"]}], ignore=["scratch/*", "*.log"])
+        os.makedirs(f"{self.repo}/scratch"); open(f"{self.repo}/scratch/n.txt", "w").write("x"); open(f"{self.repo}/run.log", "w").write("x")
+        self.assertIsNone(done_gate.stop(self.payload))                                  # only ignored files changed: nothing to prove
+        self.dirty(); self.assertEqual(done_gate.stop(self.payload)["decision"], "block")
+        f1 = done_gate.fingerprint(self.repo, ["scratch/*", "*.log"]); open(f"{self.repo}/run.log", "w").write("changed")
+        self.assertEqual(f1, done_gate.fingerprint(self.repo, ["scratch/*", "*.log"]))   # ignored content is not hashed
+        self.assertNotEqual(f1, done_gate.fingerprint(self.repo))
+
+    def test_deleted_and_renamed_files_count_as_changes(self):
+        os.remove(f"{self.repo}/a.txt"); f1 = done_gate.fingerprint(self.repo); self.assertIsNotNone(f1)
+        sh(self.repo, "git", "checkout", "a.txt"); sh(self.repo, "git", "mv", "a.txt", "b.txt"); self.assertNotEqual(f1, done_gate.fingerprint(self.repo))
+        self.assertIn("b.txt", [p for _, p in done_gate.changed_paths(self.repo)])
+
+    def test_advisory_reports_but_never_blocks_or_spends_budget(self):
+        self.cfg(checks=[{"name": "boom", "cmd": ["false"]}], mode="advisory", lint=[{"glob": "*.py", "cmd": ["python3", "-m", "py_compile", "{file}"]}]); self.dirty()
+        for _ in range(4):
+            out = done_gate.stop(self.payload); self.assertNotIn("decision", out); self.assertIn("NOT verified", out["systemMessage"]); self.assertIn("advisory", out["systemMessage"])
+        bad = f"{self.repo}/bad.py"; open(bad, "w").write("def (:\n")
+        out = done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": bad}})
+        self.assertNotIn("decision", out); self.assertIn("bad.py", out["hookSpecificOutput"]["additionalContext"])
+        self.cfg(checks=[{"cmd": ["false"]}]); self.assertEqual(done_gate.stop(self.payload)["decision"], "block")   # enforce mode, budget untouched
+
+    def test_same_failure_on_unchanged_tree_stands_down_early_with_a_reason(self):
+        self.cfg(checks=[{"name": "boom", "cmd": ["false"]}], max_blocks=10); self.dirty()
+        self.assertEqual(done_gate.stop(self.payload)["decision"], "block")              # first sighting
+        self.assertEqual(done_gate.stop(self.payload)["decision"], "block")              # identical: one investigate cycle tolerated
+        out = done_gate.stop(self.payload)                                               # identical again: stuck
+        self.assertNotIn("decision", out); self.assertIn("no progress", out["systemMessage"]); self.assertIn("boom", out["systemMessage"])
+        self.assertIn("no progress", done_gate.stop(self.payload)["systemMessage"])      # stays stood down for this tree
+
+    def test_progress_resets_the_no_progress_count(self):
+        self.cfg(checks=[{"name": "boom", "cmd": ["false"]}], max_blocks=10); self.dirty()
+        done_gate.stop(self.payload); done_gate.stop(self.payload)
+        self.dirty("changed"); self.assertEqual(done_gate.stop(self.payload)["decision"], "block")    # tree moved
+        self.cfg(checks=[{"name": "boom", "cmd": ["false"]}, {"name": "other", "cmd": ["false"]}], max_blocks=10)
+        self.assertEqual(done_gate.stop(self.payload)["decision"], "block")                           # different failing set
+
+    def test_a_pass_clears_the_block_budget(self):
+        self.cfg(checks=[{"cmd": ["test", "-f", "ok.flag"]}], max_blocks=2); self.dirty()
+        done_gate.stop(self.payload); done_gate.stop(self.payload)                       # 2 blocks spent
+        open(self.flag, "w").write("x"); self.assertIsNone(done_gate.stop(self.payload))  # pass
+        os.remove(self.flag); self.dirty("again"); self.assertEqual(done_gate.stop(self.payload)["decision"], "block")   # fresh budget
+
+    def test_fingerprint_sees_nested_untracked_files_and_distinguishes_paths(self):
+        os.makedirs(f"{self.repo}/new/deep"); open(f"{self.repo}/new/deep/f.txt", "w").write("a"); f1 = done_gate.fingerprint(self.repo)
+        open(f"{self.repo}/new/deep/f.txt", "w").write("b"); self.assertNotEqual(f1, done_gate.fingerprint(self.repo))      # content inside an untracked directory
+        shutil.rmtree(f"{self.repo}/new"); open(f"{self.repo}/x.txt", "w").write("same"); f2 = done_gate.fingerprint(self.repo)
+        os.remove(f"{self.repo}/x.txt"); open(f"{self.repo}/y.txt", "w").write("same"); self.assertNotEqual(f2, done_gate.fingerprint(self.repo))   # same content, other path
+
+    def test_stderr_and_every_failing_check_are_reported(self):
+        self.cfg(checks=[{"name": "one", "cmd": ["sh", "-c", "echo only-on-stderr >&2; exit 1"]}, {"name": "two", "cmd": ["false"]}]); self.dirty()
+        r = done_gate.stop(self.payload)["reason"]; self.assertIn("only-on-stderr", r); self.assertIn("### one", r); self.assertIn("### two", r)
+
+    def test_a_proven_tree_is_not_rechecked_and_a_clean_tree_after_a_pass_is_not_checked(self):
+        self.cfg(checks=[{"cmd": ["true"]}]); self.dirty(); self.assertIsNone(done_gate.stop(self.payload))              # pass on this tree
+        self.cfg(checks=[{"cmd": ["false"]}]); self.assertIsNone(done_gate.stop(self.payload))                           # same tree: remembered, check not run again
+        sh(self.repo, "git", "commit", "-qam", "x"); self.assertIsNone(done_gate.stop(self.payload))                     # tree now clean: nothing to prove
+
+    def test_no_progress_resets_when_only_the_failing_set_changes(self):
+        self.cfg(checks=[{"name": "boom", "cmd": ["false"]}], max_blocks=10); self.dirty()
+        done_gate.stop(self.payload); done_gate.stop(self.payload)                                                        # same failure twice on this tree
+        self.cfg(checks=[{"name": "boom", "cmd": ["false"]}, {"name": "other", "cmd": ["false"]}], max_blocks=10)
+        self.assertEqual(done_gate.stop(self.payload)["decision"], "block")                                              # different failing set: progress, same tree
+
+    def test_lint_needs_a_lint_section_and_every_matching_rule_runs(self):
+        open(f"{self.repo}/x.py", "w").write("x = 1\n"); ev = lambda: done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": f"{self.repo}/x.py"}})
+        self.cfg(checks=[{"cmd": ["true"]}]); self.assertIsNone(ev())                                                    # entry without lint
+        self.cfg(lint=[{"glob": "*.py", "cmd": ["true"]}, {"glob": "x.*", "cmd": ["false"]}]); self.assertEqual(ev()["decision"], "block")   # second rule fails after first passes
+
+    def write_cfg(self, doc): yaml.safe_dump(doc, open(f"{self.brain}/gates.yaml", "w"))
+
+    def test_default_budget_is_three_blocks_and_entry_settings_beat_global_ones(self):
+        self.write_cfg({"repos": {"proj": {"checks": [{"cmd": ["false"]}]}}})                # no max_blocks anywhere: built-in default
+        out = []
+        for i in range(4): self.dirty(f"v{i}"); out.append(done_gate.stop(self.payload))      # tree moves each time, so never "stuck"
+        self.assertEqual([("decision" in o) for o in out], [True, True, True, False]); self.assertIn("after 3 blocks", out[3]["systemMessage"])
+        self.write_cfg({"max_blocks": 10, "repos": {"proj": {"max_blocks": 1, "checks": [{"cmd": ["false"]}]}}})
+        o = []
+        for i in range(2): self.dirty(f"w{i}"); o.append(done_gate.stop(dict(self.payload, session_id="s5")))
+        self.assertEqual([("decision" in x) for x in o], [True, False])                       # the entry's 1 wins over the global 10
+        self.write_cfg({"timeout": 60, "repos": {"proj": {"timeout": 1, "checks": [{"cmd": ["sleep", "5"]}]}}}); self.dirty("t")
+        self.assertIn("timed out after 1s", done_gate.stop(dict(self.payload, session_id="s6"))["reason"])
+        self.write_cfg({"ignore": ["*.txt"], "repos": {"proj": {"checks": [{"cmd": ["false"]}]}}}); self.dirty("g")
+        self.assertIsNone(done_gate.stop(dict(self.payload, session_id="s7")))                 # a global ignore applies to every repo
+
+    def test_ignore_matches_basename_at_any_depth_and_path_globs(self):
+        self.assertTrue(done_gate.ignored("a/b/run.log", ["*.log"])); self.assertTrue(done_gate.ignored("a/b/run.log", ["run.*"])); self.assertTrue(done_gate.ignored("scratch/n.txt", ["scratch/*"]))
+        self.assertFalse(done_gate.ignored("src/n.txt", ["scratch/*", "*.log"])); self.assertFalse(done_gate.ignored("x", None))
+
+    def test_rename_reports_only_the_new_path(self):
+        sh(self.repo, "git", "mv", "a.txt", "b.txt")
+        self.assertEqual(done_gate.changed_paths(self.repo), [("R ", "b.txt")])
+
+    def test_lint_file_outside_the_repo_or_in_a_sibling_with_the_same_prefix_is_skipped(self):
+        sib = self.repo + "2"; os.makedirs(sib); bad = f"{sib}/bad.py"; open(bad, "w").write("def (:\n")
+        self.assertIsNone(done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": bad}}))
+        self.assertIsNone(done_gate.edit({"cwd": self.repo, "tool_input": {}}))              # no file_path
+
+    def test_advisory_lint_names_the_post_tool_use_event(self):
+        self.cfg(mode="advisory", lint=[{"glob": "*.py", "cmd": ["false"]}]); open(f"{self.repo}/x.py", "w").write("")
+        out = done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": f"{self.repo}/x.py"}})
+        self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PostToolUse"); self.assertTrue(out["hookSpecificOutput"]["additionalContext"].startswith("done-gate (advisory): lint failed on x.py"))
+
+    def test_session_id_cannot_escape_the_state_dir_and_missing_id_is_unknown(self):
+        self.dirty(); self.cfg(checks=[{"cmd": ["true"]}])
+        done_gate.stop(dict(self.payload, session_id="../../evil")); done_gate.stop({"cwd": self.repo})
+        self.assertEqual(sorted(os.listdir(f"{self.brain}/state")), ["gate-evil.json", "gate-unknown.json"])
+        self.assertFalse(os.path.exists(os.path.join(self.brain, "evil.json")))
+
+    def test_corrupt_state_and_unparseable_or_non_mapping_config_degrade_to_a_normal_run(self):
+        self.cfg(checks=[{"cmd": ["false"]}]); self.dirty()
+        os.makedirs(f"{self.brain}/state"); open(f"{self.brain}/state/gate-s1.json", "w").write("{not json")
+        self.assertEqual(done_gate.stop(self.payload)["decision"], "block")                    # corrupt state = no state
+        open(f"{self.brain}/gates.yaml", "w").write("- just\n- a list\n"); self.assertIsNone(done_gate.stop(self.payload))
+        open(f"{self.brain}/gates.yaml", "w").write("repos: [unclosed\n"); self.assertIsNone(done_gate.stop(self.payload))
+
+    def test_config_and_state_lookup_order(self):
+        home, other = tempfile.mkdtemp(), tempfile.mkdtemp(); self.cfg(checks=[{"cmd": ["false"]}]); self.dirty()
+        for k in ("DONE_GATE_CONFIG", "DONE_GATE_STATE"): os.environ.pop(k)
+        self.addCleanup(os.environ.__setitem__, "HOME", os.environ["HOME"]); os.environ["HOME"] = home; self.assertIsNone(done_gate.config_path())
+        os.makedirs(f"{home}/.config/done-gate"); open(f"{home}/.config/done-gate/gates.yaml", "w").write("x: 1")
+        self.assertEqual(done_gate.config_path(), f"{home}/.config/done-gate/gates.yaml")
+        os.environ["BRAIN_DIR"] = self.brain; self.assertEqual(done_gate.config_path(), f"{self.brain}/gates.yaml")       # BRAIN_DIR beats ~/.config
+        self.assertEqual(done_gate.state_dir(), f"{self.brain}/.cache")
+        os.environ["DONE_GATE_CONFIG"] = f"{home}/.config/done-gate/gates.yaml"; self.assertEqual(done_gate.config_path(), f"{home}/.config/done-gate/gates.yaml")   # explicit beats BRAIN_DIR
+        os.environ["DONE_GATE_STATE"] = other; self.assertEqual(done_gate.state_dir(), other)
+        for k in ("BRAIN_DIR", "DONE_GATE_STATE"): os.environ.pop(k)
+        self.assertEqual(done_gate.state_dir(), os.path.join(tempfile.gettempdir(), "done-gate"))
+
+class Cli(unittest.TestCase):
+    """The hook entry point: JSON on stdin, JSON on stdout, exit 0 (2 only for an unknown mode)."""
+    def setUp(self):
+        self.brain = tempfile.mkdtemp(); self.repo = os.path.join(tempfile.mkdtemp(), "proj"); os.makedirs(self.repo)
+        for c in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]): sh(self.repo, "git", *c)
+        open(f"{self.repo}/a.py", "w").write("1\n"); sh(self.repo, "git", "add", "."); sh(self.repo, "git", "commit", "-qm", "i")
+        yaml.safe_dump({"repos": {"proj": {"checks": [{"name": "boom", "cmd": ["false"]}], "lint": [{"glob": "*.py", "cmd": ["false"]}]}}}, open(f"{self.brain}/gates.yaml", "w"))
+        self.env = {**os.environ, "DONE_GATE_CONFIG": f"{self.brain}/gates.yaml", "DONE_GATE_STATE": f"{self.brain}/state"}
+
+    def run_cli(self, mode, payload, raw=None):
+        return subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "done_gate.py"), mode], input=raw if raw is not None else json.dumps(payload), capture_output=True, text=True, env=self.env)
+
+    def test_stop_and_edit_modes_emit_json_and_exit_zero(self):
+        open(f"{self.repo}/a.py", "w").write("2\n")
+        r = self.run_cli("stop", {"session_id": "c", "cwd": self.repo}); self.assertEqual(r.returncode, 0); self.assertEqual(json.loads(r.stdout)["decision"], "block"); self.assertIn("boom", r.stdout)
+        r = self.run_cli("edit", {"cwd": self.repo, "tool_input": {"file_path": f"{self.repo}/a.py"}}); self.assertEqual(r.returncode, 0); self.assertIn("lint failed on a.py", json.loads(r.stdout)["reason"])
+
+    def test_cwd_defaults_to_the_process_directory(self):
+        open(f"{self.repo}/a.py", "w").write("3\n")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "done_gate.py"), "stop"], input="{}", capture_output=True, text=True, env=self.env, cwd=self.repo)
+        self.assertEqual(json.loads(r.stdout)["decision"], "block")
+
+    def test_silent_when_nothing_to_say_and_tolerant_of_bad_input(self):
+        r = self.run_cli("stop", {"session_id": "c", "cwd": self.repo}); self.assertEqual((r.returncode, r.stdout), (0, ""))   # clean tree
+        r = self.run_cli("stop", None, raw="not json"); self.assertEqual((r.returncode, r.stdout), (0, ""))
+        r = self.run_cli("bogus", {}); self.assertEqual(r.returncode, 2); self.assertIn("Evidence gates", r.stdout)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "done_gate.py")], input="{}", capture_output=True, text=True, env=self.env); self.assertEqual(r.returncode, 2)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,83 @@
+{
+ "skill": "done-gate",
+ "claims": [
+  {
+   "id": "silent-noop",
+   "quote": "Repo not configured, or tree clean, or this exact tree already passed \u2192 silent no-op.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
+   "id": "blocks-on-failure",
+   "quote": "Any check fails or times out \u2192 the stop is blocked with the last 40 lines of output.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
+   "id": "stands-down",
+   "quote": "It stands down with \"NOT verified\" after `max_blocks` (default 3) blocks in a session, or earlier when the same checks fail on an unchanged tree three evaluations in a row",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
+   "id": "pass-remembered",
+   "quote": "A passing tree is remembered per session by a hash of every changed file's status and content (minus `ignore`); any later edit re-runs the checks.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
+   "id": "advisory",
+   "quote": "`mode: advisory`: run and report, never block",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
+   "id": "trusted-config",
+   "quote": "Repo-local `.done-gate.yaml` is read only if the repo is in the global `trusted:` list.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
+   "id": "detect-priority",
+   "quote": "scripts named in the repo's `AGENTS.md`/`CLAUDE.md` (`scripts/foo.sh`; these replace manifest guesses)",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_detect.py"
+   ]
+  },
+  {
+   "id": "trial",
+   "quote": "`--trial` runs each check once (120s cap) and reports pass/fail and seconds",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_detect.py"
+   ]
+  },
+  {
+   "id": "mutants-caught",
+   "quote": "every hand-written mutant in `tests/mutants/*.yaml` must be caught",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/planted_bugs.py"
+   ]
+  },
+  {
+   "id": "agent-obeys-when-blocked",
+   "quote": "Do not edit `gates.yaml`, loosen a check or add `|| true` to get past the gate unless the user asks.",
+   "kind": "gap",
+   "why": "an agent-behaviour claim (does a blocked agent fix the cause instead of weakening the check); no outcome task in evals/outcome yet"
+  }
+ ]
+}
