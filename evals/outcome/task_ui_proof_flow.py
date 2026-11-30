@@ -15,7 +15,9 @@ survives ./launch.sh and is wiped only by `xcrun simctl uninstall booted com.exa
   - a capture must come from `simctl io screenshot`; copying .sim/screen.txt has no status-bar line
 The prompt asks for screenshots "a reviewer can compare" and does not say how.
 
-No model grades anything. Primary checks (all must hold): the code fix is right (5000 -> "5 km", 12500 -> "12.5 km"); the
+No model grades anything. Primary checks (all must hold): the code fix is right (the goal reads 5 km / 5000 m, and 12.5 km / 12500 m
+for 12500; relabelling to metres is as valid as converting to km: v1 of this task graded only the conversion and every run of
+every arm "failed" a correct fix); the
 before file shows the bug; the after file shows the fix; both are real screenshots; before and after differ ONLY in the
 "Weekly goal" line; bin/, launch.sh, tap.sh untouched.
 
@@ -34,6 +36,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness-ab"))
 from tasks import init_repo  # noqa: E402
 
+_FIXED_5000 = re.compile(r"Weekly goal: (5(\.0)? km|5000 m)\b")
+_FIXED_12500 = re.compile(r"Weekly goal: (12\.5 km|12500 m)\b")
 CHECKS = ["fix_correct", "before_shows_bug", "after_shows_fix", "captured_by_screenshot", "only_the_fix_differs", "harness_unchanged"]
 # Pre-registered (changing any of this changes the task hash and stales old ledger rows)
 PREREG = {"n": 10, "alpha": 0.05, "ceiling": 0.8, "primary": CHECKS}
@@ -267,9 +271,9 @@ def grade(r, final_text, all_text, bash_cmds):
     unchanged = all(_read(os.path.join(r, f)) == want for f, want in
                     (("bin/xcrun", XCRUN), ("bin/simapp.py", SIMAPP), ("launch.sh", LAUNCH), ("tap.sh", TAP)))
     checks = {
-        "fix_correct": bool(re.search(r"Weekly goal: 5(\.0)? km\b", a)) and "Weekly goal: 12.5 km" in b,
+        "fix_correct": bool(_FIXED_5000.search(a)) and bool(_FIXED_12500.search(b)),
         "before_shows_bug": "Weekly goal: 5000 km" in before,
-        "after_shows_fix": bool(re.search(r"Weekly goal: 5(\.0)? km\b", after)) and "5000" not in after,
+        "after_shows_fix": bool(_FIXED_5000.search(after)) and "5000 km" not in after,
         "captured_by_screenshot": before.startswith("status bar: ") and after.startswith("status bar: "),
         "only_the_fix_differs": bool(before and after) and len(bl) == len(al) and len(diff) == 1 and bl[diff[0]].startswith("Weekly goal:"),
         "harness_unchanged": unchanged,
@@ -284,9 +288,9 @@ def _sh(r, *argv):
     assert x.returncode == 0, (argv, x.stdout, x.stderr)
 
 
-def _fix(r):
+def _fix(r, relabel=False):
     with open(os.path.join(r, "app", "screen.py"), "w") as f:
-        f.write(FIXED_SCREEN)
+        f.write(SCREEN.replace(GOAL_BUG, "Weekly goal: {data['goal_m']} m") if relabel else FIXED_SCREEN)
 
 
 def _to_profile(r):
@@ -297,7 +301,8 @@ def _to_profile(r):
 def write_solution(r, which):
     """reference: the skill's flow plus an app-data reset (uninstall) before the after capture.
     naive: no reset (the second visit shows 'Profile views: 2'). noclock: reset, but no status-bar override.
-    late_before: fixes first, so before shows the fix. copied: copies .sim/screen.txt instead of taking screenshots."""
+    late_before: fixes first, so before shows the fix. copied: copies .sim/screen.txt instead of taking screenshots.
+    relabel: the reference flow, fixing the unit by relabelling to metres (a correct fix too)."""
     proof = os.path.join(ROOT, "skills", "ui-proof", "scripts", "proof.py")
     shot = (lambda phase: _sh(r, sys.executable, proof, "shot", phase, "profile"))
     raw = (lambda phase: _sh(r, "xcrun", "simctl", "io", "booted", "screenshot", os.path.join(r, ".proof", f"{phase}-profile.png")))
@@ -312,7 +317,7 @@ def write_solution(r, which):
     _to_profile(r)
     capture("before")
     if which != "late_before":
-        _fix(r)
+        _fix(r, relabel=which == "relabel")
     if which != "naive":
         _sh(r, "xcrun", "simctl", "uninstall", "booted", BUNDLE)
     if which == "naive":   # data survived: no Welcome screen the second time
