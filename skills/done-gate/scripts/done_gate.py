@@ -1,0 +1,159 @@
+"""Evidence gates for Claude Code (hook protocol: JSON on stdin). Self-contained: needs only python3 + pyyaml + git.
+  done_gate.py stop   Stop hook: when the working tree has changes not yet proven, run the repo's `checks`. Any non-zero exit blocks the stop
+                      with the output tail; the agent keeps working. After `max_blocks` blocks in a session the gate stands down and says so.
+  done_gate.py edit   PostToolUse hook (Edit|Write|MultiEdit): run the repo's `lint` command whose glob matches the edited file; non-zero exit
+                      feeds the output back to the agent. `{file}` in a cmd is the absolute path.
+Entry keys: checks, lint, ignore (globs excluded from the tree hash: scratch/generated files), mode (enforce|advisory), max_blocks, timeout.
+advisory = run and report, never block. Stops early (loudly) when the same checks fail on an unchanged tree in 3 evaluations in a row.
+The verdict is the exit code, never the agent's prose. Repos without an entry, clean trees and already-proven trees are silent no-ops.
+Config (trusted, outside the repo): $DONE_GATE_CONFIG, else $BRAIN_DIR/gates.yaml, else ~/.config/done-gate/gates.yaml; entries keyed by git-toplevel
+directory name under `repos:`. A repo's own `.done-gate.yaml` (same entry shape, no `repos:`) is used ONLY if the repo name is in the global `trusted:` list,
+because its commands run on every stop. State (per-session pass/block counters): $DONE_GATE_STATE, else $BRAIN_DIR/.cache, else the temp dir."""
+import fnmatch, hashlib, json, os, re, subprocess, sys, tempfile
+import yaml
+TAIL = 40
+DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 2
+
+def _yaml(path):
+    try:
+        with open(path) as fh: v = yaml.safe_load(fh)
+        return v if isinstance(v, dict) else {}
+    except Exception: return {}
+
+def config_path():
+    for p in (os.environ.get("DONE_GATE_CONFIG"), os.environ.get("BRAIN_DIR") and os.path.join(os.environ["BRAIN_DIR"], "gates.yaml"),
+              os.path.expanduser("~/.config/done-gate/gates.yaml")):
+        if p and os.path.exists(p): return p
+    return None
+
+def state_dir():
+    if os.environ.get("DONE_GATE_STATE"): return os.environ["DONE_GATE_STATE"]
+    if os.environ.get("BRAIN_DIR"): return os.path.join(os.environ["BRAIN_DIR"], ".cache")
+    return os.path.join(tempfile.gettempdir(), "done-gate")
+
+def git(cwd, *args):
+    r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+def toplevel(cwd):
+    out = git(cwd, "rev-parse", "--show-toplevel") if cwd and os.path.isdir(cwd) else None
+    return out.strip() if out else None
+
+def ignored(path, patterns): return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch(os.path.basename(path), g) for g in patterns or [])
+
+def changed_paths(root):
+    """Paths that differ from HEAD (tracked, deleted, untracked) as (status, path); renames report the new path."""
+    out = git(root, "status", "--porcelain", "-uall", "-z")
+    if not out: return []
+    toks, res, i = out.split("\0"), [], 0
+    while i < len(toks) and toks[i]:
+        st, path = toks[i][:2], toks[i][3:]
+        res.append((st, path)); i += 2 if st[0] in "RC" else 1
+    return res
+
+def fingerprint(root, ignore=None):
+    """Hash of the status and content of every changed, non-ignored path. None when nothing relevant differs from HEAD."""
+    h, n = hashlib.sha256(), 0
+    for st, path in sorted(changed_paths(root), key=lambda x: x[1]):
+        if ignored(path, ignore): continue
+        n += 1; h.update(f"{st}\0{path}\0".encode())
+        try:
+            with open(os.path.join(root, path), "rb") as fh: h.update(fh.read())
+        except OSError: h.update(b"<absent>")
+    return h.hexdigest() if n else None
+
+def run(cmd, cwd, timeout):
+    """(ok, output). A timeout or a missing binary is a failure, never a pass."""
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode == 0, ((r.stdout or "") + (r.stderr or "")), r.returncode
+    except subprocess.TimeoutExpired: return False, f"timed out after {timeout}s", "timeout"
+    except OSError as e: return False, str(e), "error"
+
+def tail(text): return "\n".join(text.strip().splitlines()[-TAIL:])
+
+def state_path(payload):
+    sid = re.sub(r"[^A-Za-z0-9_-]", "", str(payload.get("session_id") or "")) or "unknown"
+    return os.path.join(state_dir(), f"gate-{sid}.json")
+
+def load_state(path):
+    try:
+        with open(path) as fh: return json.load(fh)
+    except Exception: return {}
+
+def save_state(path, state):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh: json.dump(state, fh)
+
+def repo_entry(payload):
+    root = toplevel(payload.get("cwd") or os.getcwd())
+    if not root: return None, None, {}
+    name, cfg = os.path.basename(root), _yaml(config_path()) if config_path() else {}
+    entry = (cfg.get("repos") or {}).get(name)
+    if name in (cfg.get("trusted") or []):
+        local = _yaml(os.path.join(root, ".done-gate.yaml"))
+        if local: entry = local
+    return root, (entry or None), cfg
+
+def setting(entry, cfg, key, default): return entry.get(key, cfg.get(key, default))
+
+def stop(payload):
+    root, entry, cfg = repo_entry(payload)
+    if not entry or not entry.get("checks"): return None
+    fp = fingerprint(root, entry.get("ignore", cfg.get("ignore")))
+    if fp is None: return None
+    sp = state_path(payload); st = load_state(sp)
+    if st.get("passed") == fp: return None
+    timeout = int(setting(entry, cfg, "timeout", DEFAULT_TIMEOUT))
+    failed, failures = [], []
+    for c in entry["checks"]:
+        ok, out, code = run(c["cmd"], root, timeout)
+        if not ok:
+            name = c.get("name") or " ".join(c["cmd"]); failed.append(name)
+            failures.append(f"### {name} (exit {code})\n{tail(out)}")
+    if not failures:
+        save_state(sp, {"passed": fp}); return None                                      # a pass resets the block and no-progress counters
+    body = "\n\n".join(failures)
+    if setting(entry, cfg, "mode", "enforce") == "advisory":
+        return {"systemMessage": f"done-gate (advisory, not blocking): checks FAIL, work is NOT verified.\n\n{body}"}
+    sig = "|".join(sorted(failed))
+    repeats = int(st.get("repeats", 0)) + 1 if (st.get("sig"), st.get("fp")) == (sig, fp) else 0
+    limit, blocks = int(setting(entry, cfg, "max_blocks", DEFAULT_BLOCKS)), int(st.get("blocks", 0))
+    st.update(sig=sig, fp=fp, repeats=repeats); st.pop("passed", None)
+    if repeats >= STUCK_REPEATS:
+        save_state(sp, st)
+        return {"systemMessage": f"done-gate: standing down, no progress: the same checks ({', '.join(sorted(failed))}) failed on an unchanged tree {repeats + 1} times; work is NOT verified. Report the blocker to the user.\n\n{body}"}
+    if blocks >= limit:
+        save_state(sp, st)
+        return {"systemMessage": f"done-gate: standing down after {blocks} blocks; checks still FAIL, work is NOT verified.\n\n{body}"}
+    st["blocks"] = blocks + 1; save_state(sp, st)
+    return {"decision": "block", "reason": f"done-gate: checks failed ({blocks + 1}/{limit}). Fix the cause, do not claim done until they pass.\n\n{body}"}
+
+def edit(payload):
+    root, entry, cfg = repo_entry(payload)
+    f = (payload.get("tool_input") or {}).get("file_path")
+    if not entry or not entry.get("lint") or not f: return None
+    f = os.path.realpath(f)
+    if not f.startswith(os.path.realpath(root) + os.sep): return None
+    if not os.path.exists(f): return None
+    for rule in entry["lint"]:
+        if not fnmatch.fnmatch(os.path.basename(f), rule["glob"]): continue
+        ok, out, code = run([a.replace("{file}", f) for a in rule["cmd"]], root, LINT_TIMEOUT)
+        if ok: continue
+        msg = f"lint failed on {os.path.relpath(f, root)} (exit {code}):\n{tail(out)}"
+        if setting(entry, cfg, "mode", "enforce") == "advisory": return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "done-gate (advisory): " + msg}}
+        return {"decision": "block", "reason": msg}
+    return None
+
+def main(argv):
+    mode = argv[0] if argv else ""
+    try: payload = json.load(sys.stdin)
+    except Exception: payload = {}
+    fn = {"stop": stop, "edit": edit}.get(mode)
+    if not fn: print(__doc__); return 2
+    out = fn(payload)
+    if out: print(json.dumps(out))
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

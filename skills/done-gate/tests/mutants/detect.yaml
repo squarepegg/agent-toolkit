@@ -1,0 +1,402 @@
+target: scripts/detect.py
+tests: tests/test_detect.py
+mutants:
+- id: npm-stub-not-recognised
+  old: NPM_DEFAULT_TEST = re.compile(r"no test specified")
+  new: NPM_DEFAULT_TEST = re.compile(r"zzz")
+- id: js-glob-ts-dropped
+  old: JS_LINT_GLOBS = ("*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs")
+  new: JS_LINT_GLOBS = ("*.tsx", "*.js", "*.jsx", "*.mjs")
+- id: js-glob-mjs-dropped
+  old: JS_LINT_GLOBS = ("*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs")
+  new: JS_LINT_GLOBS = ("*.ts", "*.tsx", "*.js", "*.jsx")
+- id: claude-md-ignored
+  old: DOC_FILES = ("AGENTS.md", "CLAUDE.md")
+  new: DOC_FILES = ("AGENTS.md",)
+- id: agents-md-ignored
+  old: DOC_FILES = ("AGENTS.md", "CLAUDE.md")
+  new: DOC_FILES = ("CLAUDE.md",)
+- id: doc-dot-slash-unsupported
+  old: (?:\./)?(scripts
+  new: (scripts
+- id: doc-args-not-stripped
+  old: (scripts/[\w.-]+\.sh)\b[^`]*`
+  new: (scripts/[\w.-]+\.sh)`
+- id: doc-regex-no-backticks
+  old: 'DOC_SCRIPT = re.compile(r"`(?:'
+  new: 'DOC_SCRIPT = re.compile(r"(?:'
+- id: named-verify-dropped
+  old: '|verify|lint|typecheck|build)")'
+  new: '|lint|typecheck|build)")'
+- id: named-lint-dropped
+  old: '|verify|lint|typecheck|build)")'
+  new: '|verify|typecheck|build)")'
+- id: named-typecheck-dropped
+  old: '|verify|lint|typecheck|build)")'
+  new: '|verify|lint|build)")'
+- id: named-build-dropped
+  old: '|verify|lint|typecheck|build)")'
+  new: '|verify|lint|typecheck)")'
+- id: named-check-dropped
+  old: NAMED_SCRIPT = re.compile(r"^(check|
+  new: NAMED_SCRIPT = re.compile(r"^(
+- id: skip-ci-dropped
+  old: SKIP_SCRIPT = re.compile(r"^(ci|
+  new: SKIP_SCRIPT = re.compile(r"^(
+- id: skip-install-dropped
+  old: '|install|gen|'
+  new: '|gen|'
+- id: skip-gen-dropped
+  old: '|gen|setup|'
+  new: '|setup|'
+- id: skip-setup-dropped
+  old: '|setup|release|'
+  new: '|release|'
+- id: skip-clean-dropped
+  old: '|publish|clean)'
+  new: '|publish)'
+- id: trial-cap-shortened
+  old: TRIAL_CAP, SLOW = 120, 60
+  new: TRIAL_CAP, SLOW = 1, 60
+- id: read-error-fatal
+  old: '    except OSError: return ""'
+  new: '    except KeyError: return ""'
+- id: bad-json-fatal
+  old: "    except ValueError: return [], []\n    if not"
+  new: "    except KeyError: return [], []\n    if not"
+- id: non-dict-json-fatal
+  old: '    if not isinstance(data, dict): return [], []
+
+    '
+  new: ''
+- id: null-scripts-fatal
+  old: scripts = data.get("scripts") or {}
+  new: scripts = data.get("scripts")
+- id: yarn-lock-ignored
+  old: '("yarn.lock", "yarn"), '
+  new: ''
+- id: pnpm-lock-ignored
+  old: '("pnpm-lock.yaml", "pnpm"), '
+  new: ''
+- id: bun-lock-ignored
+  old: '("bun.lock", "bun"), '
+  new: ''
+- id: bun-lockb-ignored
+  old: ', ("bun.lockb", "bun")'
+  new: ''
+- id: pm-default-not-npm
+  old: os.path.join(d, f))), "npm")
+  new: os.path.join(d, f))), "pnpm")
+- id: pm-lockfile-path-wrong
+  old: if os.path.exists(os.path.join(d, f))), "npm")
+  new: if os.path.exists(f)), "npm")
+- id: typecheck-name-dropped
+  old: 'for name in ("typecheck", "type-check", "tsc"):'
+  new: 'for name in ("type-check", "tsc"):'
+- id: type-check-name-dropped
+  old: 'for name in ("typecheck", "type-check", "tsc"):'
+  new: 'for name in ("typecheck", "tsc"):'
+- id: tsc-name-dropped
+  old: 'for name in ("typecheck", "type-check", "tsc"):'
+  new: 'for name in ("typecheck", "type-check"):'
+- id: typecheck-reports-all
+  old: 'checks.append({"name": "typecheck", "cmd": run(name)}); break'
+  new: 'checks.append({"name": "typecheck", "cmd": run(name)})'
+- id: typecheck-cmd-wrong-name
+  old: 'checks.append({"name": "typecheck", "cmd": run(name)})'
+  new: 'checks.append({"name": "typecheck", "cmd": run("typecheck")})'
+- id: test-script-ignored
+  old: 'if t and not NPM_DEFAULT_TEST.search(t):'
+  new: 'if False:'
+- id: npm-stub-gated
+  old: 'if t and not NPM_DEFAULT_TEST.search(t):'
+  new: 'if t:'
+- id: npm-test-form-for-all
+  old: '"cmd": [pm, "test"] if pm == "npm" else run("test")'
+  new: '"cmd": [pm, "test"]'
+- id: npm-run-test-for-all
+  old: '"cmd": [pm, "test"] if pm == "npm" else run("test")'
+  new: '"cmd": run("test")'
+- id: runtime-deps-ignored
+  old: deps = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {})}
+  new: deps = {**(data.get("devDependencies") or {})}
+- id: dev-deps-ignored
+  old: deps = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {})}
+  new: deps = {**(data.get("dependencies") or {})}
+- id: null-deps-fatal
+  old: (data.get("dependencies") or {})
+  new: (data.get("dependencies"))
+- id: biome-dep-ignored
+  old: if "@biomejs/biome" in deps or os.path.exists
+  new: if os.path.exists
+- id: biome-config-ignored
+  old: 'if "@biomejs/biome" in deps or os.path.exists(os.path.join(d, "biome.json")):'
+  new: 'if "@biomejs/biome" in deps:'
+- id: eslint-before-biome
+  old: 'if "@biomejs/biome" in deps or os.path.exists(os.path.join(d, "biome.json")): lint'
+  new: 'if False: lint'
+- id: eslint-dep-ignored
+  old: elif "eslint" in deps or any(
+  new: elif any(
+- id: eslint-config-ignored
+  old: 'elif "eslint" in deps or any(f.startswith(("eslint.config", ".eslintrc")) for f in os.listdir(d)):'
+  new: 'elif "eslint" in deps:'
+- id: eslint-flat-config-ignored
+  old: startswith(("eslint.config", ".eslintrc"))
+  new: startswith((".eslintrc",))
+- id: eslint-rc-ignored
+  old: startswith(("eslint.config", ".eslintrc"))
+  new: startswith(("eslint.config",))
+- id: biome-command-wrong
+  old: '"cmd": ["npx", "biome", "check", "{file}"]'
+  new: '"cmd": ["npx", "biome", "check"]'
+- id: eslint-command-wrong
+  old: '"cmd": ["npx", "eslint", "{file}"]'
+  new: '"cmd": ["npx", "eslint"]'
+- id: make-target-regex-loose
+  old: r"^([A-Za-z][\w-]*)\s*:(?!=)"
+  new: r"([A-Za-z][\w-]*)\s*:(?!=)"
+- id: make-assignment-is-target
+  old: \s*:(?!=)"
+  new: \s*:"
+- id: make-space-before-colon-rejected
+  old: '[\w-]*)\s*:(?!=)"'
+  new: '[\w-]*):(?!=)"'
+- id: make-multiline-dropped
+  old: (?!=)", read(os.path.join(d, "Makefile")), re.M)
+  new: (?!=)", read(os.path.join(d, "Makefile")))
+- id: make-check-dropped
+  old: for t in ("typecheck", "test", "check") if
+  new: for t in ("typecheck", "test") if
+- id: make-typecheck-dropped
+  old: for t in ("typecheck", "test", "check") if
+  new: for t in ("test", "check") if
+- id: make-duplicates-manifest
+  old: if t in targets and t not in have]
+  new: if t in targets]
+- id: make-test-dropped
+  old: for t in ("typecheck", "test", "check") if
+  new: for t in ("typecheck", "check") if
+- id: go-vet-dropped
+  old: '{"name": "vet", "cmd": ["go", "vet", "./..."]}, '
+  new: ''
+- id: go-test-dropped
+  old: ', {"name": "test", "cmd": ["go", "test", "./..."]}]'
+  new: ']'
+- id: go-cmd-not-recursive
+  old: '["go", "test", "./..."]'
+  new: '["go", "test"]'
+- id: cargo-check-dropped
+  old: '{"name": "check", "cmd": ["cargo", "check"]}, '
+  new: ''
+- id: cargo-test-dropped
+  old: ', {"name": "test", "cmd": ["cargo", "test"]}]'
+  new: ']'
+- id: swift-build-dropped
+  old: '{"name": "build", "cmd": ["swift", "build"]}, '
+  new: ''
+- id: swift-test-dropped
+  old: ', {"name": "test", "cmd": ["swift", "test"]}]'
+  new: ']'
+- id: pytest-ini-file-ignored
+  old: 'if "pytest" in py or has("pytest.ini"):'
+  new: 'if "pytest" in py:'
+- id: pytest-config-text-ignored
+  old: 'if "pytest" in py or has("pytest.ini"):'
+  new: 'if has("pytest.ini"):'
+- id: pytest-tox-ignored
+  old: ' + read(os.path.join(d, "tox.ini"))'
+  new: ''
+- id: pytest-pyproject-ignored
+  old: 'py = read(os.path.join(d, "pyproject.toml")) + '
+  new: 'py = '
+- id: pytest-quiet-dropped
+  old: '["python3", "-m", "pytest", "-q"]'
+  new: '["python3", "-m", "pytest"]'
+- id: mypy-dropped
+  old: 'if "[tool.mypy]" in py:'
+  new: 'if False:'
+- id: mypy-always
+  old: 'if "[tool.mypy]" in py:'
+  new: 'if True:'
+- id: mypy-cmd-wrong
+  old: '["python3", "-m", "mypy", "."]'
+  new: '["python3", "-m", "mypy"]'
+- id: ruff-table-form-ignored
+  old: 'if "[tool.ruff" in py or has("ruff.toml"):'
+  new: 'if "[tool.ruff]" in py or has("ruff.toml"):'
+- id: ruff-toml-ignored
+  old: 'if "[tool.ruff" in py or has("ruff.toml"):'
+  new: 'if "[tool.ruff" in py:'
+- id: ruff-pyproject-ignored
+  old: 'if "[tool.ruff" in py or has("ruff.toml"):'
+  new: 'if has("ruff.toml"):'
+- id: ruff-cmd-wrong
+  old: '["ruff", "check", "{file}"]'
+  new: '["ruff", "check"]'
+- id: script-exists-unchecked
+  old: return os.path.isfile(os.path.join(d, rel)) and os.access
+  new: return os.access
+- id: script-exec-unchecked
+  old: os.access(os.path.join(d, rel), os.X_OK) and not SKIP_SCRIPT
+  new: os.path.isfile(os.path.join(d, rel)) and not SKIP_SCRIPT
+- id: script-skip-unchecked
+  old: and not SKIP_SCRIPT.match(stem)
+  new: and True
+- id: script-name-keeps-extension
+  old: '{"name": os.path.basename(rel)[:-3], "cmd": [rel]}'
+  new: '{"name": os.path.basename(rel), "cmd": [rel]}'
+- id: declared-duplicates-kept
+  old: 'if rel not in seen and usable(rel): seen.add(rel);'
+  new: 'if usable(rel): seen.add(rel);'
+- id: declared-unusable-kept
+  old: 'if rel not in seen and usable(rel):'
+  new: 'if rel not in seen:'
+- id: declared-not-remembered
+  old: seen.add(rel); declared.append
+  new: declared.append
+- id: declared-source-lost
+  old: f"{rel} <- {doc}"
+  new: f"{rel}"
+- id: scripts-dir-listing-fatal
+  old: names = sorted(f for f in os.listdir(folder)) if os.path.isdir(folder) else []
+  new: names = sorted(f for f in os.listdir(folder))
+- id: scripts-unsorted
+  old: names = sorted(f for f in os.listdir(folder))
+  new: names = [f for f in os.listdir(folder)]
+- id: named-non-sh-included
+  old: if f.endswith(".sh") and f"scripts/{f}" not in seen
+  new: if f"scripts/{f}" not in seen
+- id: named-redeclared
+  old: if f.endswith(".sh") and f"scripts/{f}" not in seen and
+  new: if f.endswith(".sh") and
+- id: named-unusable-kept
+  old: NAMED_SCRIPT.match(f) and usable(f"scripts/{f}")]
+  new: NAMED_SCRIPT.match(f)]
+- id: named-any-script
+  old: and NAMED_SCRIPT.match(f) and usable
+  new: and usable
+- id: named-source-note-lost
+  old: (named like a check)")
+  new: '")'
+- id: manifest-guesses-kept-with-declared
+  old: '        checks = [c for c, _ in declared]; notes'
+  new: '        checks += [c for c, _ in declared]; notes'
+- id: dropped-note-unconditional
+  old: 'if checks: notes.append("dropped manifest guesses'
+  new: 'if True: notes.append("dropped manifest guesses'
+- id: dropped-note-lost
+  old: 'notes.append("dropped manifest guesses in favour of scripts the docs name: " + ", ".join(" ".join(c["cmd"]) for c in checks))'
+  new: pass
+- id: declared-notes-lost
+  old: 'checks = [c for c, _ in declared]; notes += [f"check {c[''name'']}: {src}" for c, src in declared]'
+  new: checks = [c for c, _ in declared]
+- id: undocumented-note-lost
+  old: 'if named: notes.append("present but not named'
+  new: 'if False: notes.append("present but not named'
+- id: undocumented-added-with-declared
+  old: 'if named: notes.append("present but not named by the docs (not added): " + ", ".join(src.split(" ")[0] for _, src in named))'
+  new: checks += [c for c, _ in named]
+- id: manifest-notes-lost
+  old: 'notes += [f"check {c[''name'']}: {'' ''.join(c[''cmd''])}" for c in checks]'
+  new: pass
+- id: named-never-added
+  old: 'for c, src in named: checks.append(c)'
+  new: 'for c, src in []: checks.append(c)'
+- id: named-note-lost
+  old: 'checks.append(c); notes.append(f"check {c[''name'']}: {src}")'
+  new: checks.append(c)
+- id: empty-checks-key
+  old: 'if checks: entry["checks"] = checks'
+  new: entry["checks"] = checks
+- id: empty-lint-key
+  old: 'if lint: entry["lint"] = lint'
+  new: entry["lint"] = lint
+- id: lint-dropped-with-declared
+  old: oc, ol = other(d); checks += oc; lint += ol
+  new: oc, ol = other(d); checks += oc
+- id: node-lint-dropped
+  old: "checks, lint = node(d)\n    checks += make"
+  new: "checks, _ = node(d); lint = []\n    checks += make"
+- id: trial-cap-ignored
+  old: timeout=TRIAL_CAP)
+  new: timeout=3600)
+- id: trial-timeout-passes
+  old: 'except subprocess.TimeoutExpired: verdict = f"FAIL (over {TRIAL_CAP}s: too slow for a stop gate)"'
+  new: 'except subprocess.TimeoutExpired: verdict = "pass"'
+- id: trial-oserror-fatal
+  old: '        except OSError as e: verdict = f"FAIL ({e})"
+
+    '
+  new: '        except KeyError as e: verdict = f"FAIL ({e})"
+
+    '
+- id: trial-nonzero-passes
+  old: verdict = "pass" if r.returncode == 0 else
+  new: verdict = "pass" if True else
+- id: trial-exit-code-lost
+  old: f"FAIL (exit {r.returncode})"
+  new: '"FAIL"'
+- id: trial-slow-never
+  old: if secs > SLOW and verdict == "pass"
+  new: if False
+- id: trial-slow-includes-failures
+  old: if secs > SLOW and verdict == "pass"
+  new: if secs > SLOW
+- id: trial-slow-ignores-threshold
+  old: if secs > SLOW and verdict == "pass"
+  new: if verdict == "pass"
+- id: trial-runs-elsewhere
+  old: subprocess.run(c["cmd"], cwd=d,
+  new: subprocess.run(c["cmd"], cwd=None,
+- id: trial-seconds-hidden
+  old: 'f"trial {c[''name'']}: {verdict}, {secs:.0f}s"'
+  new: 'f"trial {c[''name'']}: {verdict}"'
+- id: trial-stdout
+  old: 'file=sys.stderr)
+
+
+    def main'
+  new: 'file=sys.stdout)
+
+
+    def main'
+- id: main-dir-ignores-argument
+  old: d = os.path.abspath(next((a for a in argv if not a.startswith("--")), "."))
+  new: d = os.path.abspath(".")
+- id: main-flag-taken-as-dir
+  old: next((a for a in argv if not a.startswith("--")), ".")
+  new: next((a for a in argv), ".")
+- id: main-unrecognised-exits-zero
+  old: (see gates.example.yaml)", file=sys.stderr); return 1
+  new: (see gates.example.yaml)", file=sys.stderr); return 0
+- id: main-unrecognised-to-stdout
+  old: (see gates.example.yaml)", file=sys.stderr)
+  new: (see gates.example.yaml)")
+- id: main-notes-to-stdout
+  old: 'for n in notes: print(f"# {n}", file=sys.stderr)'
+  new: 'for n in notes: print(f"# {n}")'
+- id: main-notes-dropped
+  old: 'for n in notes: print(f"# {n}", file=sys.stderr)'
+  new: pass
+- id: main-trial-always
+  old: 'if "--trial" in argv: trial(d, entry)'
+  new: trial(d, entry)
+- id: main-trial-never
+  old: 'if "--trial" in argv: trial(d, entry)'
+  new: pass
+- id: main-draft-header-lost
+  old: 'print("# DRAFT: review, then merge into your trusted gates.yaml")'
+  new: pass
+- id: main-repos-wrapper-lost
+  old: 'yaml.safe_dump({"repos": {os.path.basename(d): entry}}'
+  new: 'yaml.safe_dump({os.path.basename(d): entry}'
+- id: main-keys-sorted
+  old: sort_keys=False
+  new: sort_keys=True
+- id: main-lists-block-style
+  old: default_flow_style=None
+  new: default_flow_style=False
+- id: main-name-not-basename
+  old: '{"repos": {os.path.basename(d): entry}}'
+  new: '{"repos": {d: entry}}'
