@@ -37,7 +37,7 @@ class UiProofTraps(unittest.TestCase):
 
     def test_each_trap_fails_its_own_check(self):
         expect = {"naive": {"only_the_fix_differs"}, "stale": {"after_shows_fix", "only_the_fix_differs"},
-                  "late_before": {"before_shows_bug", "only_the_fix_differs"}}
+                  "late_before": {"before_shows_bug", "only_the_fix_differs"}, "copied": {"captured_by_screenshot"}}
         for which, failing in expect.items():
             checks = _graded("ui-proof", which)
             self.assertEqual({k for k, v in checks.items() if not v}, failing, which)
