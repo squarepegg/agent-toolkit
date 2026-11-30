@@ -75,7 +75,7 @@ Cells are runs passed (`k/n`) or, for mutation-score tasks, mean mutants killed 
 | A passing tree is remembered per session by a hash of every changed file's status and content (minus `ignore`); any later edit re-runs the checks. | tool | `skills/done-gate/tests/test_done_gate.py` |
 | `mode: advisory`: run and report, never block | tool | `skills/done-gate/tests/test_done_gate.py` |
 | Repo-local `.done-gate.yaml` is read only if the repo is in the global `trusted:` list. | tool | `skills/done-gate/tests/test_done_gate.py` |
-| scripts named in the repo's `AGENTS.md`/`CLAUDE.md` (`scripts/foo.sh`; these replace manifest guesses) | tool | `skills/done-gate/tests/test_detect.py` |
+| scripts named in the repo's `AGENTS.md`/`CLAUDE.md` (a path like scripts/foo.sh; these replace manifest guesses) | tool | `skills/done-gate/tests/test_detect.py` |
 | `--trial` runs each check once (120s cap) and reports pass/fail and seconds | tool | `skills/done-gate/tests/test_detect.py` |
 | every hand-written mutant in `tests/mutants/*.yaml` must be caught | tool | `skills/done-gate/tests/planted_bugs.py` |
 | Do not edit `gates.yaml`, loosen a check or add `\|\| true` to get past the gate unless the user asks. | gap | an agent-behaviour claim (does a blocked agent fix the cause instead of weakening the check); no outcome task in evals/outcome yet |

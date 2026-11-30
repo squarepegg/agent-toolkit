@@ -186,6 +186,11 @@ class Gate(unittest.TestCase):
         self.assertIsNone(done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": bad}}))
         self.assertIsNone(done_gate.edit({"cwd": self.repo, "tool_input": {}}))              # no file_path
 
+    def test_lint_resolves_symlinked_paths_to_the_real_repo(self):
+        link = os.path.join(tempfile.mkdtemp(), "via-link"); os.symlink(self.repo, link); bad = f"{self.repo}/bad.py"; open(bad, "w").write("def (:\n")
+        out = done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": f"{link}/bad.py"}})               # the agent may name the file through a symlink
+        self.assertEqual(out["decision"], "block"); self.assertIn("bad.py", out["reason"])
+
     def test_advisory_lint_names_the_post_tool_use_event(self):
         self.cfg(mode="advisory", lint=[{"glob": "*.py", "cmd": ["false"]}]); open(f"{self.repo}/x.py", "w").write("")
         out = done_gate.edit({"cwd": self.repo, "tool_input": {"file_path": f"{self.repo}/x.py"}})

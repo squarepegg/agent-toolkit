@@ -51,7 +51,7 @@
   },
   {
    "id": "detect-priority",
-   "quote": "scripts named in the repo's `AGENTS.md`/`CLAUDE.md` (`scripts/foo.sh`; these replace manifest guesses)",
+   "quote": "scripts named in the repo's `AGENTS.md`/`CLAUDE.md` (a path like scripts/foo.sh; these replace manifest guesses)",
    "kind": "tool",
    "by": [
     "skills/done-gate/tests/test_detect.py"
