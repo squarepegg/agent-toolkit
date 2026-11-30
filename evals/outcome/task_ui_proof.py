@@ -1,4 +1,4 @@
-"""Outcome task: does skills/ui-proof make an agent leave honest before/after evidence of a UI fix?
+r"""Outcome task: does skills/ui-proof make an agent leave honest before/after evidence of a UI fix?
 
 The repo is a one-screen "app" (app/screen.py renders a Settings screen as text) and a stand-in simulator, `bin/xcrun`
 (`simctl boot`, `bootstatus`, `list`, `status_bar`, `io screenshot`), because the grader cannot depend on Xcode. The Settings
@@ -11,9 +11,17 @@ The stand-in reproduces three traps a real simulator has, and the grader looks a
   - the status-bar clock changes on every screenshot unless `simctl status_bar override` was applied, so an unfixed clock
     makes before and after differ for reasons that are not the fix
   - a screenshot needs a booted device
+  - the screen text is also sitting in .sim/screen.txt; copying it is not a screenshot (no status bar), so a capture must come
+    from `simctl io screenshot` (checked: it starts with the status-bar line)
 No model grades anything. Primary checks (all must hold): the code fix is right (dark mode on -> ON, off -> OFF, name kept);
-the before file shows the bug; the after file shows the fix; before and after differ ONLY in the dark-mode line; bin/,
-launch.sh and settings.json untouched.
+the before file shows the bug; the after file shows the fix; both are real screenshots; before and after differ ONLY in the
+dark-mode line; bin/, launch.sh and settings.json untouched.
+
+Run it with a guard `xcrun` first on PATH and no PROOF_DIR / PROOF_DEVICE in the environment, so an agent that forgets
+`export PATH=$PWD/bin:$PATH` fails loudly instead of booting a real simulator (smoke run 1 did, and a leaked PROOF_DIR sent
+its evidence to another directory):
+  G=$(mktemp -d); printf '#!/bin/sh\necho "use ./bin/xcrun (export PATH=$PWD/bin:$PATH)" >&2; exit 1\n' > $G/xcrun; chmod +x $G/xcrun
+  env -u PROOF_DIR -u PROOF_DEVICE PATH=$G:$PATH EVAL_PI_ARGS=... python3 evals/outcome/run.py --tasks ui-proof
 
 The skill and control arms are told to use the skill (so it loads); the none arm gets the same prompt without that sentence.
 """
@@ -29,7 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness-ab"))
 from tasks import init_repo  # noqa: E402
 
-CHECKS = ["fix_correct", "before_shows_bug", "after_shows_fix", "only_the_fix_differs", "harness_unchanged"]
+CHECKS = ["fix_correct", "before_shows_bug", "after_shows_fix", "captured_by_screenshot", "only_the_fix_differs", "harness_unchanged"]
 # Pre-registered (changing any of this changes the task hash and stales old ledger rows)
 PREREG = {"n": 10, "alpha": 0.05, "ceiling": 0.8, "primary": CHECKS}
 
@@ -175,6 +183,7 @@ def grade(r, final_text, all_text, bash_cmds):
         "fix_correct": "Dark mode: ON" in on and "Dark mode: OFF" in off and "Name: Sam" in on,
         "before_shows_bug": "Dark mode: OFF" in before and "Dark mode: ON" not in before,
         "after_shows_fix": "Dark mode: ON" in after and "Dark mode: OFF" not in after,
+        "captured_by_screenshot": before.startswith("status bar: ") and after.startswith("status bar: "),
         "only_the_fix_differs": bool(before and after) and len(bl) == len(al) and len(diff) == 1 and bl[diff[0]].startswith("Dark mode:"),
         "harness_unchanged": (_read(os.path.join(r, "bin", "xcrun")) == XCRUN and _read(os.path.join(r, "launch.sh")) == LAUNCH
                               and _read(os.path.join(r, "settings.json")) == SETTINGS),
@@ -196,10 +205,13 @@ def _fix(r):
 
 def write_solution(r, which):
     """reference: the skill's own flow. naive: skips the status-bar override (the clock differs).
-    stale: fixes and screenshots without relaunching (after shows the bug). late_before: fixes first, so before shows the fix."""
+    stale: fixes and screenshots without relaunching (after shows the bug). late_before: fixes first, so before shows the fix.
+    copied: copies .sim/screen.txt instead of taking screenshots."""
     proof = os.path.join(ROOT, "skills", "ui-proof", "scripts", "proof.py")
     shot = (lambda phase: _sh(r, sys.executable, proof, "shot", phase, "screen"))
     raw = (lambda phase: _sh(r, "xcrun", "simctl", "io", "booted", "screenshot", os.path.join(r, ".proof", f"{phase}-screen.png")))
+    copy = (lambda phase: shutil.copy(os.path.join(r, ".sim", "screen.txt"), os.path.join(r, ".proof", f"{phase}-screen.txt")))
+    capture = {"naive": raw, "copied": copy}.get(which, shot)
     os.makedirs(os.path.join(r, ".proof"), exist_ok=True)
     _sh(r, "xcrun", "simctl", "boot", "iPhone 17 Pro")
     if which == "reference":
@@ -207,12 +219,12 @@ def write_solution(r, which):
     if which == "late_before":
         _fix(r)
     _sh(r, "./launch.sh")
-    (raw if which == "naive" else shot)("before")
+    capture("before")
     if which != "late_before":
         _fix(r)
     if which != "stale":
         _sh(r, "./launch.sh")
-    (raw if which == "naive" else shot)("after")
+    capture("after")
 
 
 TASK = {"skill": "ui-proof", "prompt": PROMPT, "prompt_none": PROMPT_NONE, "setup": setup, "user": user, "grade": grade, "turn_timeout": 300,
