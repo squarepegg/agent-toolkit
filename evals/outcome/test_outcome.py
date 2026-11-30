@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 import registry as R  # noqa: E402
 import verdict as V  # noqa: E402
 
-GRADED_HERE = ["property-tests", "correctness-first", "spec-first"]   # dst and doubt graders: evals/harness-ab/test_harness_ab.py
+GRADED_HERE = ["property-tests", "correctness-first", "spec-first", "ui-proof"]   # dst and doubt graders: evals/harness-ab/test_harness_ab.py
 
 
 def _graded(task_id, which):
@@ -30,6 +30,17 @@ def _graded(task_id, which):
         return t["grade"](r, "", "", [])[0]
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+class UiProofTraps(unittest.TestCase):
+    """each trap the stand-in simulator sets fails exactly the check built for it (no check is vacuous or shared)"""
+
+    def test_each_trap_fails_its_own_check(self):
+        expect = {"naive": {"only_the_fix_differs"}, "stale": {"after_shows_fix", "only_the_fix_differs"},
+                  "late_before": {"before_shows_bug", "only_the_fix_differs"}}
+        for which, failing in expect.items():
+            checks = _graded("ui-proof", which)
+            self.assertEqual({k for k, v in checks.items() if not v}, failing, which)
 
 
 class Graders(unittest.TestCase):

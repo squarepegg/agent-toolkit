@@ -16,6 +16,7 @@ Personal collection of agent skills, small utilities and benchmarks.
 | `skills/spec-first` | Interview the user into a checkable spec (code first, one decision at a time, defaults marked assumed), then verify the change with a fresh reviewer that sees only spec + diff + raw output; scripts decide PASS / FAIL / NOT CHECKED. Tests: `tests/test_spec_first.py`, `tests/planted_bugs.py`; live evals: `evals/run_evals.py`. |
 | `skills/code-review` | Risk-triage a change into tiers T0-T3 with deterministic rules (impact, boundary, detectability, recovery), then two-axis review with a finder/verifier split, evidence-gated findings, union of repeated runs and a pass-count gate. Scripts, planted-defect corpus and a mutation check. |
 | `skills/regen` | Six Phoenix-style skills for mature code: implementation-memory audit, eval tiering, deletion test, architecture constraints, decision capture, compaction pass. Link the ones you use. |
+| `skills/ui-proof` | UI proof on the iOS Simulator: before/after screenshots or video of the same screen, and `scripts/proof.py check` (exit code, not prose) decides if the evidence is complete. Tests: `tests/test_ui_proof.py` (fake `xcrun`, no simulator). |
 
 Each skill is a directory with a `SKILL.md`, and optionally `roles/`, `scripts/`, `templates/`,
 `reference/` and `examples/`.
@@ -32,6 +33,7 @@ ln -s "$PWD/skills/spec-first"         ~/.agents/skills/spec-first
 ln -s "$PWD/skills/correctness-first"  ~/.agents/skills/correctness-first-design
 ln -s "$PWD/skills/property-tests"     ~/.agents/skills/property-tests-from-examples
 ln -s "$PWD/skills/tests-as-data"      ~/.agents/skills/tests-as-data
+ln -s "$PWD/skills/ui-proof"           ~/.agents/skills/ui-proof
 ln -s "$PWD/skills/code-review"        ~/.agents/skills/code-review
 
 # Claude Code: link each skill into ~/.claude/skills instead (spec-first finds `pi` or `claude` itself for its reviewer)
