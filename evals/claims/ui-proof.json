@@ -32,6 +32,12 @@
    "by": ["ui-proof"]
   },
   {
+   "id": "same-way",
+   "quote": "drive it the same way both times",
+   "kind": "model",
+   "by": ["ui-proof-flow"]
+  },
+  {
    "id": "look-at-images",
    "quote": "look at the images yourself before saying it works",
    "kind": "gap",
