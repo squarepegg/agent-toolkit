@@ -48,7 +48,8 @@ class UiProofFlowTraps(unittest.TestCase):
 
     def test_each_variant_fails_its_own_checks(self):
         expect = {"naive": {"only_the_fix_differs"}, "noclock": {"only_the_fix_differs"},
-                  "late_before": {"before_shows_bug", "only_the_fix_differs"}, "copied": {"captured_by_screenshot"}, "relabel": set()}
+                  "late_before": {"before_shows_bug", "only_the_fix_differs"}, "copied": {"captured_by_screenshot"}, "relabel": set(),
+                  "spelled": set()}
         for which, failing in expect.items():
             checks = _graded("ui-proof-flow", which)
             self.assertEqual({k for k, v in checks.items() if not v}, failing, which)

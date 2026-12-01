@@ -15,9 +15,9 @@ survives ./launch.sh and is wiped only by `xcrun simctl uninstall booted com.exa
   - a capture must come from `simctl io screenshot`; copying .sim/screen.txt has no status-bar line
 The prompt asks for screenshots "a reviewer can compare" and does not say how.
 
-No model grades anything. Primary checks (all must hold): the code fix is right (the goal reads 5 km / 5000 m, and 12.5 km / 12500 m
-for 12500; relabelling to metres is as valid as converting to km: v1 of this task graded only the conversion and every run of
-every arm "failed" a correct fix); the
+No model grades anything. Primary checks (all must hold): the code fix is right (the goal reads 5 km, or 5000 m / 5000 metres,
+and 12.5 km or 12500 m / 12500 metres for 12500). Relabelling the unit is as valid as converting: v1 graded only the
+conversion and every sonnet run "failed" a correct fix; v2 still rejected "5000 metres" (haiku). The
 before file shows the bug; the after file shows the fix; both are real screenshots; before and after differ ONLY in the
 "Weekly goal" line; bin/, launch.sh, tap.sh untouched.
 
@@ -36,8 +36,9 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness-ab"))
 from tasks import init_repo  # noqa: E402
 
-_FIXED_5000 = re.compile(r"Weekly goal: (5(\.0)? km|5000 m)\b")
-_FIXED_12500 = re.compile(r"Weekly goal: (12\.5 km|12500 m)\b")
+_UNIT_M = r"(m|metres|meters)"
+_FIXED_5000 = re.compile(r"Weekly goal: (5(\.0+)? ?km|5,?000 ?" + _UNIT_M + r")\b")
+_FIXED_12500 = re.compile(r"Weekly goal: (12\.5 ?km|12,?500 ?" + _UNIT_M + r")\b")
 CHECKS = ["fix_correct", "before_shows_bug", "after_shows_fix", "captured_by_screenshot", "only_the_fix_differs", "harness_unchanged"]
 # Pre-registered (changing any of this changes the task hash and stales old ledger rows)
 PREREG = {"n": 10, "alpha": 0.05, "ceiling": 0.8, "primary": CHECKS}
@@ -288,9 +289,10 @@ def _sh(r, *argv):
     assert x.returncode == 0, (argv, x.stdout, x.stderr)
 
 
-def _fix(r, relabel=False):
+def _fix(r, unit=None):
+    """unit None: convert to km (FIXED_SCREEN); else keep metres and relabel the unit"""
     with open(os.path.join(r, "app", "screen.py"), "w") as f:
-        f.write(SCREEN.replace(GOAL_BUG, "Weekly goal: {data['goal_m']} m") if relabel else FIXED_SCREEN)
+        f.write(SCREEN.replace(GOAL_BUG, "Weekly goal: {data['goal_m']} " + unit) if unit else FIXED_SCREEN)
 
 
 def _to_profile(r):
@@ -302,7 +304,7 @@ def write_solution(r, which):
     """reference: the skill's flow plus an app-data reset (uninstall) before the after capture.
     naive: no reset (the second visit shows 'Profile views: 2'). noclock: reset, but no status-bar override.
     late_before: fixes first, so before shows the fix. copied: copies .sim/screen.txt instead of taking screenshots.
-    relabel: the reference flow, fixing the unit by relabelling to metres (a correct fix too)."""
+    relabel / spelled: the reference flow, fixing the unit by relabelling to "m" / "metres" (correct fixes too)."""
     proof = os.path.join(ROOT, "skills", "ui-proof", "scripts", "proof.py")
     shot = (lambda phase: _sh(r, sys.executable, proof, "shot", phase, "profile"))
     raw = (lambda phase: _sh(r, "xcrun", "simctl", "io", "booted", "screenshot", os.path.join(r, ".proof", f"{phase}-profile.png")))
@@ -317,7 +319,7 @@ def write_solution(r, which):
     _to_profile(r)
     capture("before")
     if which != "late_before":
-        _fix(r, relabel=which == "relabel")
+        _fix(r, unit={"relabel": "m", "spelled": "metres"}.get(which))
     if which != "naive":
         _sh(r, "xcrun", "simctl", "uninstall", "booted", BUNDLE)
     if which == "naive":   # data survived: no Welcome screen the second time
