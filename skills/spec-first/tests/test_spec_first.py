@@ -6,6 +6,7 @@ import json, os, shutil, subprocess, sys, tempfile, textwrap, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.environ.get("SPEC_FIRST_SCRIPTS") or os.path.join(HERE, "..", "scripts")
+AT_PY = os.path.join(SCRIPTS, "attest.py")
 SPEC_PY, EV_PY, VD_PY, REVIEW = (os.path.join(SCRIPTS, n) for n in ("spec.py", "evidence.py", "verdict.py", "review.sh"))
 TEMPLATES = os.path.join(HERE, "..", "templates")
 
@@ -368,6 +369,47 @@ class Verdict(Base):
         self.evidence(); rc, out = self.verdict(GOOD_REPORT)
         self.assertEqual(rc, 1); self.assertIn("| R2 | NOT CHECKED | C3 did not run |", out)
 
+    def with_manual_check(self):
+        self.write("specs/clamp.md", SPEC.replace("## Open questions", "- C3 [R2]: manual: run it -> see: error\n\n## Open questions"))
+        self.accept(); self.evidence()
+
+    def attest(self, *a):
+        return self.py(AT_PY, "record", self.out, *a)
+
+    def test_verdict_attested_manual_check_reaches_done(self):
+        self.with_manual_check()
+        rc, out = self.attest("C3", "PASS", "--by", "Ana", "--note", "saw ValueError"); self.assertEqual(rc, 0, out)
+        rc, out = self.verdict(GOOD_REPORT); self.assertEqual(rc, 0, out); self.assertIn("STATUS: DONE (PASS 3)", out)
+
+    def test_verdict_attested_fail_is_fail(self):
+        self.with_manual_check(); self.attest("C3", "FAIL", "--by", "Ana")
+        rc, out = self.verdict(GOOD_REPORT); self.assertEqual(rc, 1); self.assertIn("| R2 | FAIL | C3 failed |", out)
+
+    def test_verdict_attestation_goes_stale_when_the_diff_changes(self):
+        self.with_manual_check(); self.attest("C3", "PASS", "--by", "Ana")
+        self.write("calc.py", CALC_DONE + "\n# later edit\n"); self.evidence()
+        rc, out = self.verdict(GOOD_REPORT)
+        self.assertEqual(rc, 1); self.assertIn("attestations were made against different evidence", out); self.assertIn("| R2 | NOT CHECKED | C3 did not run |", out)
+
+    def test_attest_refuses_a_command_check_and_a_blank_name(self):
+        self.with_manual_check()
+        rc, out = self.attest("C2", "PASS", "--by", "Ana"); self.assertEqual(rc, 2); self.assertIn("not a manual check", out)
+        rc, out = self.attest("C3", "PASS", "--by", "  "); self.assertEqual(rc, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "attest.json")))
+
+    def forged(self, checks):
+        d = self.ev_json()
+        with open(os.path.join(self.out, "attest.json"), "w") as f:
+            json.dump({"diff_sha": d["diff_sha"], "spec_hash": d["spec_hash"], "checks": checks}, f)
+
+    def test_verdict_rejects_a_nameless_or_misdirected_attestation_file(self):
+        self.with_manual_check()
+        self.forged({"C3": {"result": "PASS", "by": ""}})
+        rc, out = self.verdict(GOOD_REPORT); self.assertEqual(rc, 1); self.assertIn("attestation for C3 is invalid", out)
+        self.forged({"C2": {"result": "FAIL", "by": "Ana"}})   # would rewrite a command check's result
+        rc, out = self.verdict(GOOD_REPORT); self.assertEqual(rc, 1); self.assertIn("attestation for C2 is invalid", out)
+        self.assertIn("| R2 | NOT CHECKED | C3 did not run |", out)
+
     def test_verdict_check_must_cover_id(self):
         rc, out = self.verdict(GOOD_REPORT.replace("C2; calc.py:5", "C1"))
         self.assertIn("| R2 | UNSUPPORTED |", out); self.assertIn("C1 does not cover R2", out)
@@ -454,8 +496,18 @@ class Review(Base):
         seen = self.read(os.path.join(self.tmp, "seen.md"))
         self.assertIn("You review a change that you did not write", seen)
         self.assertIn("- R2: clamp with lo greater than hi", seen); self.assertIn("## C1 [R1, E1]: PASS", seen); self.assertIn("+def clamp", seen)
+        self.assertNotIn("## Human attestations", seen)
         self.assertEqual(seen, self.read(os.path.join(self.out, "brief-1.md")))
         self.assertTrue(os.path.exists(os.path.join(self.out, "verdict-1.md")))
+
+    def test_review_brief_lists_valid_attestations(self):
+        self.write("specs/clamp.md", SPEC.replace("## Open questions", "- C3 [R2]: manual: run it -> see: error\n\n## Open questions"))
+        self.accept(); self.evidence()
+        rc, out = self.py(AT_PY, "record", self.out, "C3", "PASS", "--by", "Ana", "--note", "saw it"); self.assertEqual(rc, 0, out)
+        env = self.runner(f"cat > {self.tmp}/seen.md\ncat <<'R'\n{GOOD_REPORT}R\n")
+        rc, out = self.review(env); self.assertEqual(rc, 0, out); self.assertIn("STATUS: DONE", out)
+        self.assertIn("## Human attestations", self.read(os.path.join(self.tmp, "seen.md")))
+        self.assertIn("- C3 [R2]: PASS, done by Ana (saw it)", self.read(os.path.join(self.tmp, "seen.md")))
 
     def test_review_reviewer_edit_voids_report(self):
         env = self.runner(f"echo hacked >> calc.py\ncat <<'R'\n{GOOD_REPORT}R\n")

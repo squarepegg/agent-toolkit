@@ -30,6 +30,8 @@ BRIEF="$DIR/brief-$n.md"
   cat "$SPEC"
   printf '\n\n## Evidence (literal output, collected mechanically)\n\n'
   cat "$DIR/evidence.md"
+  att=$(python3 "$HERE/attest.py" show "$DIR" 2>/dev/null || true)
+  [ -z "$att" ] || printf '\n\n## Human attestations (manual checks a person ran)\n\n%s' "$att"
   printf '\n\n## Diff\n\n```diff\n'
   cat "$DIR/diff.patch"
   printf '```\n'

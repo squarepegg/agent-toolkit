@@ -12,7 +12,8 @@ Verdict is PASS, FAIL or NOT CHECKED.
 - PASS must cite evidence that shows the behaviour: a check id (C<n>) whose output in the evidence passed and
   covers this id, and/or <path>:<line> in a file the diff touches (for an edge case: the test that covers it).
   "The tests pass" is not evidence.
-- A check that did not run (manual, timed out, not found) is NOT CHECKED, never PASS.
+- A check that did not run (manual, timed out, not found) is NOT CHECKED, never PASS. The one exception: a manual
+  check the evidence lists under "Human attestations" counts as run, with the result the person gave.
 - FAIL when the behaviour is absent, wrong, or a stub: a fixed return value, an empty handler, a branch the spec
   needs and the code does not have, or an edge case with no test.
 - Keep each real problem at its severity. Do not decide that it is acceptable.

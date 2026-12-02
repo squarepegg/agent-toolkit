@@ -3,7 +3,7 @@
 
   findings.py validate F.json
   findings.py merge A.json B.json [...] -o OUT.json     union of independent finder runs
-  findings.py report F.json [--tier T0..T3]             exit 1 if invalid or the tier's finder passes were not met
+  findings.py report F.json [--tier T0..T3] [--human-signoff NAME]   exit 1 if invalid or the tier's finder passes were not met
 
 File shape:
   {"runs": 1, "reviewed": ["..."], "not_reviewed": ["..."],
@@ -136,7 +136,10 @@ def merge(docs):
     }
 
 
-def report(doc, tier):
+HUMAN = {"T0": "not required", "T1": "optional", "T2": "required (one reviewer)", "T3": "required (independent reviewer)"}
+
+
+def report(doc, tier, signoff=None):
     sev = {v: i for i, v in enumerate(SEV)}
     fs = doc["findings"]
     order = lambda f: (sev[f["severity"]], f["file"], f["line"], f["id"])
@@ -145,7 +148,11 @@ def report(doc, tier):
     rej = sorted((f for f in fs if f["verdict"] == "rejected"), key=order)
     out = []
     blocking = [f for f in conf if f["severity"] in ("blocker", "major")]
-    out.append(f"merge-ready: {'no' if blocking else 'yes'} ({len(blocking)} confirmed blocker/major, {len(nv)} to validate)")
+    signoff = (signoff or "").strip()
+    human_pending = tier in ("T2", "T3") and not signoff
+    state = "no" if blocking else "pending" if nv or human_pending else "yes"
+    human = f"signed off by {signoff}" if signoff else HUMAN[tier] if tier else "tier not given"
+    out.append(f"merge-ready: {state} ({len(blocking)} confirmed blocker/major, {len(nv)} to validate, human review: {human})")
     out.append(f"finder passes: {doc['runs']}" + (f" (tier {tier} needs {MIN_PASSES[tier]})" if tier else ""))
     out.append("")
     out.append("## Confirmed")
@@ -175,6 +182,7 @@ def main():
     v = sub.add_parser("validate"); v.add_argument("file")
     m = sub.add_parser("merge"); m.add_argument("files", nargs="+"); m.add_argument("-o", required=True)
     r = sub.add_parser("report"); r.add_argument("file"); r.add_argument("--tier", choices=sorted(MIN_PASSES))
+    r.add_argument("--human-signoff", metavar="NAME", help="the human reviewer who signed off; only a person passes this, never the agent")
     a = ap.parse_args()
     if a.cmd == "validate":
         errs = validate(load(a.file))
@@ -191,7 +199,7 @@ def main():
         if not errs and a.tier and doc["runs"] < MIN_PASSES[a.tier]:
             errs = [f"tier {a.tier} needs {MIN_PASSES[a.tier]} independent finder passes, got {doc['runs']}"]
         if not errs:
-            print(report(doc, a.tier))
+            print(report(doc, a.tier, a.human_signoff))
             return 0
     for e in errs:
         print(f"findings: {e}", file=sys.stderr)

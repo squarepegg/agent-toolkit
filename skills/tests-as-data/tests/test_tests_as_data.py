@@ -112,6 +112,22 @@ class Runner(unittest.TestCase):
         out = runner.run(d, target=lambda t: str(next(n)), approve=True)
         self.assertIn("NON-DETERMINISTIC", out[0]); self.assertFalse(os.path.exists(os.path.join(d, "x.golden")))
 
+    def test_missing_golden_fails_even_when_output_is_empty(self):
+        d = self.mk({"x.in": "hi"}); os.environ.pop("CI", None)
+        out = runner.run(d, target=lambda t: "")
+        self.assertEqual(len(out), 1); self.assertIn("no approved golden", out[0])
+        self.assertEqual(runner.run(d, target=lambda t: "", approve=True), [])   # a human can approve an empty output
+        self.assertTrue(os.path.exists(os.path.join(d, "x.golden")))
+        self.assertEqual(runner.run(d, target=lambda t: ""), [])
+
+    def test_no_cases_is_a_failure_not_a_pass(self):
+        out = runner.run(self.mk({"notes.txt": "x"}), target=upper)
+        self.assertEqual(len(out), 1); self.assertIn("no cases found", out[0])
+
+    def test_header_only_table_is_a_failure(self):
+        out = runner.run(self.mk({"a.csv": "s,expected\n"}), target=upper)
+        self.assertIn("no cases found", out[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -195,7 +195,8 @@ mutate "comma not stripped" "M13" 'float(m.group(1).replace(",", ""))' 'float(m.
 # --- screen.sh
 smutate "screen not blind" "screen is blind" 's/--no-tools --no-session --no-skills --no-context-files/--no-session/'
 smutate "screen not headless" "M16" 's/pi -p --model/pi --model/'
-smutate "SCREEN_MODEL ignored" "SCREEN_MODEL overrides" 's/MODEL=\${SCREEN_MODEL:-/MODEL=${XSCREEN_MODEL:-/'
+smutate "SCREEN_MODEL ignored" "SCREEN_MODEL overrides" 's/MODEL=\${SCREEN_MODEL:?/MODEL=${XSCREEN_MODEL:?/'
+smutate "screen falls back to a placeholder model" "screen refuses without SCREEN_MODEL" 's/\${SCREEN_MODEL:?[^}]*}/${SCREEN_MODEL:-some\/model}/'
 smutate "fixed nonce" "P16 the nonce differs" 's/^NONCE=.*/NONCE=00000000deadbeef/'
 smutate "no untrusted warning" "P16 the screen input marks" '/untrusted data/d'
 smutate "screen does not create the directory" "P15" '/^mkdir -p/d'

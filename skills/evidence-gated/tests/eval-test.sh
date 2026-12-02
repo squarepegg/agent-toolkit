@@ -355,14 +355,16 @@ echo "ARGS: $*" > "$STUB_LOG"; cat >> "$STUB_LOG"; echo "STUB-SCREEN"
 exit ${STUB_PI_RC:-0}
 S
 chmod +x "$T/bin/pi"
-export STUB_LOG="$T/stub.log"
+export STUB_LOG="$T/stub.log" SCREEN_MODEL=stub/model
 for i in $(seq 1 30); do echo "filler $i" >> "$T/r.md"; done; echo "LAST-RESULT-LINE" >> "$T/r.md"
 echo "# LAST-DECISION-LINE" >> nota.yaml
 echo "OLD-CONTENT" > "$T/s.md"
 PATH="$T/bin:$PATH" bash "$SCREEN" nota.yaml "$T/r.md" "$T/s.md" >/dev/null
 git checkout -q nota.yaml
 check "screen writes the model output and overwrites an old file (S6)" 'grep -q STUB-SCREEN "$T/s.md" && ! grep -q OLD-CONTENT "$T/s.md"'
-check "screen uses the default model" 'grep -q "^ARGS: .*--model some-provider/some-model" "$STUB_LOG"'
+check "screen passes SCREEN_MODEL to pi" 'grep -q "^ARGS: .*--model stub/model" "$STUB_LOG"'
+env -u SCREEN_MODEL STUB_LOG="$T/refuse.log" PATH="$T/bin:$PATH" bash "$SCREEN" nota.yaml "$T/r.md" "$T/refused.md" >/dev/null 2>&1; rc=$?
+check "screen refuses without SCREEN_MODEL and never calls pi" '[ $rc -ne 0 ] && [ ! -e "$T/refuse.log" ]'
 check "M16 screen runs headless (-p)" 'grep -q "^ARGS: -p " "$STUB_LOG"'
 check "screen is blind: no tools, no session, no context files" 'grep -q -- "--no-tools --no-session --no-skills --no-context-files" "$STUB_LOG"'
 check "screen sends the prompt, decision file and eval table" 'grep -q "Do NOT recommend" "$STUB_LOG" && grep -q "id: nota" "$STUB_LOG" && grep -q "Decision eval: " "$STUB_LOG"'

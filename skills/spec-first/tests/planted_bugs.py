@@ -58,6 +58,13 @@ MUTANTS = [
     ("pi not preferred", "review.sh", "elif command -v pi >/dev/null 2>&1; then", "elif false; then", "Review.test_review_runner_prefers_pi"),
     ("no round limit", "review.sh", '[ "$n" -le "$MAX" ] ||', 'true ||', "Review.test_review_round_limit"),
     ("brief leaks nothing but drops diff", "review.sh", "  cat \"$DIR/diff.patch\"\n", "", "Review.test_review_brief_holds_only_spec_evidence_diff"),
+    ("stale attestation accepted", "attest.py", "{k: att.get(k) for k in binding(data)} != binding(data)", "False", "Verdict.test_verdict_attestation_goes_stale_when_the_diff_changes"),
+    ("nameless attestation accepted", "attest.py", " or not who:", ":", "Verdict.test_verdict_rejects_a_nameless_or_misdirected_attestation_file"),
+    ("attestation may rewrite a command check", "attest.py", "cid not in manual or ", "", "Verdict.test_verdict_rejects_a_nameless_or_misdirected_attestation_file"),
+    ("attest records a command check", "attest.py", 'if row is None or row["kind"] != "manual":', "if row is None:", "Verdict.test_attest_refuses_a_command_check_and_a_blank_name"),
+    ("stale attestation does not block", "verdict.py", "if problem: blocks.append(problem)", "pass", "Verdict.test_verdict_attestation_goes_stale_when_the_diff_changes"),
+    ("attested FAIL counted as PASS", "verdict.py", 'checks[cid]["status"] = a["result"]', 'checks[cid]["status"] = "PASS"', "Verdict.test_verdict_attested_fail_is_fail"),
+    ("attestations hidden from reviewer", "review.sh", '[ -z "$att" ] ||', "true ||", "Review.test_review_brief_lists_valid_attestations"),
 ]
 
 
