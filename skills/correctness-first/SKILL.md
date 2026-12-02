@@ -1,6 +1,6 @@
 ---
 name: correctness-first-design
-description: Use before building or testing a new service, feature or stateful/distributed component (identity graphs, event pipelines, queues, caches, workflow engines, multi-tenant APIs), when writing a spec or design doc, or when asked "how do we test this", "how will we know it works", "is it correct", "load/chaos test". Produces invariants, gray-failure signals and an invariant-checking workload with faults, then hands execution to deterministic-simulation-testing.
+description: Use before building or testing a new service, feature or stateful/distributed component (identity graphs, event pipelines, queues, caches, workflow engines, multi-tenant APIs), when writing a spec or design doc, or when asked "how do we test this", "how will we know it works", "is it correct", "load/chaos test".
 ---
 
 # Correctness-first design

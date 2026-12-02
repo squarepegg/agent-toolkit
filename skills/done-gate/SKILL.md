@@ -1,6 +1,6 @@
 ---
 name: done-gate
-description: Make "done" require proof. A Stop hook runs the repo's real checks (typecheck, tests) when the working tree has unproven changes and blocks the stop on any non-zero exit; a PostToolUse hook runs the repo's linter on each edited file and feeds failures back. Verdict is the exit code, never the agent's prose; bounded by a per-session block budget that stands down loudly. Use when adding, configuring, debugging or installing completion gates or per-edit lint for a repo, when a session was blocked by "done-gate:", or when asked to enforce that checks pass before the agent finishes. Not a replacement for reading the output of the checks yourself.
+description: Use when adding, configuring, debugging or installing completion gates or per-edit lint for a repo, when a session was blocked by "done-gate:", or when asked to enforce that checks pass before the agent finishes. Not a replacement for reading the output of the checks yourself.
 ---
 
 # Done gate

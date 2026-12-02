@@ -1,6 +1,6 @@
 ---
 name: doubt-driven-development
-description: Subjects every non-trivial decision to a fresh-context adversarial review before it stands. Use when you want every assumption cross-examined before proceeding, when stress-testing a plan for hidden failure modes, when correctness matters more than speed, when working in unfamiliar code, when stakes are high (production auth, security-sensitive logic, a high-stakes migration, irreversible operations), or any time a confident output would be cheaper to verify now than to debug later.
+description: Use before committing branching or cross-boundary logic, a claim the type system cannot verify (thread safety, idempotence, ordering), an architectural choice under uncertainty, code you do not understand, or high-stakes and irreversible work (production auth, security-sensitive logic, data migrations). Not for mechanical edits, clear instructions, reading code, or one-line changes with obvious correctness.
 ---
 
 # Doubt-Driven Development
@@ -100,7 +100,7 @@ CONTRACT: <paste contract>
 
 **Pass ARTIFACT + CONTRACT only. Do NOT pass the CLAIM.** Handing the reviewer your conclusion biases it toward agreement. The reviewer must independently determine whether the artifact satisfies the contract.
 
-In Claude Code, the role-based reviewers in `agents/` start with isolated context by design and are usable here — see `agents/` for the roster and per-domain match.
+Use the strongest fresh context you have: a role-based reviewer agent if your harness ships one (it starts with isolated context by design), else a generic subagent given only the adversarial prompt. If no fresh context is possible, run the pass yourself in a clean turn and say in the result that the review was **not independent**.
 
 **The adversarial prompt above takes precedence over the persona's default response shape.** Personas like `code-reviewer` are written to produce balanced verdicts with both strengths and weaknesses; doubt-driven needs issues-only output. Paste the adversarial prompt verbatim into the invocation so it overrides the persona's default. If a persona's response shape can't be overridden cleanly, fall back to a generic subagent with the adversarial prompt.
 

@@ -1,6 +1,6 @@
 ---
 name: compaction-pass
-description: Use when asked to reduce complexity, simplify a module, remove unnecessary abstractions or layers, cut dependencies, or report on "conceptual mass". Inventories abstractions, interfaces, special cases, duplicated sources of truth and dependencies that do not earn their keep, and proposes removals ranked by risk with evidence. Excludes anything an implementation-memory-audit marked as scar tissue or unknown. Never applies a removal without explicit confirmation.
+description: Use when asked to reduce complexity, simplify a module, remove unnecessary abstractions or layers, cut dependencies, or report on "conceptual mass". Proposes removals only; never applies one without explicit confirmation.
 ---
 
 # Compaction pass
@@ -37,15 +37,15 @@ confirming each item by number.**
 
 Then **Excluded (scar or unknown)**: item, audit row, why it stays.
 
-## Example (abridged, from `examples/offers-clients.md`)
+## Example (invented, abridged)
 
 | # | item | kind | rent | proposal | mass | risk | guard first |
 |---|---|---|---|---|---|---|---|
-| 1 | defaults in both `VendorConfig` and `application.yml` | duplicated truth | none: YAML wins at runtime | YAML becomes the only source; env-var names unchanged | 1 concept | medium | config assertion test |
-| 2 | `RestateClient(metrics: DecisionMetrics? = null)` | nullable-for-tests | none: production always passes it | make it non-null | 1 exception path | low | metric contract test |
+| 1 | defaults in both `GatewayConfig` and `application.yml` | duplicated truth | none: YAML wins at runtime | YAML becomes the only source; env-var names unchanged | 1 concept | medium | config assertion test |
+| 2 | `TaxClient(metrics: TaxMetrics? = null)` | nullable-for-tests | none: production always passes it | make it non-null | 1 exception path | low | metric contract test |
 
-Excluded: `contentId → id → offerId` fallback (audit #12, unknown). Considered and kept:
-`ErrorHandlers` (0 textual references, but live through Micronaut `@Error`).
+Excluded: `externalId → id → legacyId` fallback (audit #7, unknown). Considered and kept:
+`ErrorHandlers` (0 textual references, but live through the framework's `@Error` discovery).
 
 ## Known limitations
 

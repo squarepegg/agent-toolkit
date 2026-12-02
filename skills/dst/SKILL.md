@@ -1,6 +1,6 @@
 ---
 name: deterministic-simulation-testing
-description: Use when adding or extending deterministic simulation tests (DST), Antithesis-style, for a concurrent, distributed, cached, retried or otherwise stateful component, in Kotlin/JVM, with sketches for other languages. Covers seeded op generators, a virtual clock, deterministic interleaving and fault injection, always/sometimes invariants, differential and reference oracles, seed sweeps with replay checks, known-bug pins, mutant catches and the required model-vs-real conformance check. Also use when asked to "simulate", "seed sweep", "Antithesis-style", "find races", or to reproduce or triage a failing SIM_SEED. Not for plain unit tests, single-function property tests, or TLA+/Lean modelling on its own.
+description: Use when adding or extending deterministic simulation tests (DST), Antithesis-style, for a concurrent, distributed, cached, retried or otherwise stateful component, in Kotlin/JVM, with sketches for other languages. Also use when asked to "simulate", "seed sweep", "Antithesis-style", "find races", or to reproduce or triage a failing SIM_SEED. Not for plain unit tests, single-function property tests, or TLA+/Lean modelling on its own.
 ---
 
 # Deterministic simulation testing (DST)
@@ -34,7 +34,7 @@ v1 and have none of them.
 1. **Real production classes.** Model only what can't run deterministically in-process, and record every abstraction
    (step 2).
 2. **A hand-written model needs a conformance test** against the real thing (step 8). If it has none, say so in the
-   suite KDoc and the final report, as an open risk. **A model that copies production logic protects the copy, not
+   suite KDoc and the final report as an open risk, and label every finding from that suite `model-only`. **A model that copies production logic protects the copy, not
    production.** In the durable-execution dry run, a deliberate break in the real handler stayed green in the smoke sweep, and
    only conformance caught it. Say this in the report, and add the source tripwire from step 2.
 3. **Never leave broken behaviour asserted by a green, innocent-looking test.** A test that asserts current wrong
@@ -42,7 +42,7 @@ v1 and have none of them.
 4. **Every property is mutation-checked** before you claim it (step 9).
 5. **Every finding states whether production can reach it** (step 11). The sim's environment can be more adversarial
    than prod's.
-6. **The PR tier stays cheap:** about 150 seeds, no Docker, seconds per suite (step 10).
+6. **The PR tier stays cheap:** about 150 seeds per suite, no Docker, seconds per suite (step 10). A different count needs a stated reason in the PR.
 
 ## Checklist
 
@@ -253,78 +253,14 @@ so a green run hid three known-broken behaviours. When a known-bug test is fixed
   production-wiring file that supplies the real defaults for the seams (step 2: seams default to production
   behaviour), or the rule fires on every constructor. The templates don't ship this rule.
 
-## 8. Conformance: required for every hand-written model
+## 8-11. Conformance, mutation checks, CI wiring, reporting
 
-Generate ops **up front** from the seed, as a `List<Op>` that doesn't depend on state. Interpret them in **one**
-interpreter, and replay the same list against the real dependency (`templates/kotlin/SkeletonConformanceTest.kt`):
+Detail for each is in `reference/conformance-mutation-ci-reporting.md`; read it before doing that step.
 
-- **Choose the sample by coverage, not taste.** `greedyCoverSeeds(candidates, catalog, mustReach)` runs the model and
-  picks seeds until every `sometimes`, and each op × answer class, is reached. Pin the result (aim for 5–10 seeds ×
-  20–40 ops), add every seed that ever failed, and add a smoke test that the pinned sample still covers (the
-  skeleton has one). A hand-picked `1, 2, 3, 7, 42` missed every offset rejection in the durable-execution dry run, so a
-  model drift passed conformance.
-- Run them on real infrastructure (Testcontainers, `@RestateTest` pinned to the repo's image), and tag the test as
-  the repo tags Docker tests. A narrower conformance op mix keeps the full ID catalog as `declaredSometimesIds`, and
-  passes the subset it can reach as `requiredSometimesIds`.
-- **Real stacks fail differently:**
-  - give **every real op a timeout**: a runtime that retries a failing call forever hangs the whole class until
-    `@Timeout` (this happened in the dry run: 10 minutes);
-  - **never assert inside callbacks the runtime runs** (journaled blocks, retried handlers): the runtime catches and
-    retries, and the failure vanishes. Record it, then assert after the op.
-- Compare normalized per-op results and the end state. On divergence, fail with the seed, the op index and a diff. A
-  divergence is a finding: either the model is wrong, or reality does something the model never considered.
-- Where the real stack serializes something the model interleaves, restrict conformance to orderings both can express,
-  or gate the real stack deterministically. **List what stays model-only** in the suite README.
-- Prove the conformance test detects drift: change the model one rule at a time **in ways only the diff can see**,
-  such as an output label or a value no model invariant checks, and watch the diff fail. A drift that trips the
-  model's own invariants first proves nothing about conformance. Also break the **production** code once, and show
-  that conformance (not the smoke sweep) catches it.
-
-## 9. Mutation-check every property
-
-For each `always` and each oracle, break the SUT or the model in the way the property is meant to catch, run the
-sweep, confirm the **intended** ID fails, then restore. For `sometimes`: show once per suite that removing an op trips
-the vacuity gate, and individually check each `sometimes` that guards a conditional `always`. Record each break and
-the ID that caught it in the PR. Keep the important ones as `mutant catch` tests with test-local faulty variants, not
-production flags.
-
-If a stronger check fires first (a step-level oracle, a real contract class), the intended one is **shadowed**.
-Either record "shadowed by X", or rerun with X disabled to show the intended one also sees the fault. An invariant
-that is always shadowed is redundant, unless it names a formal invariant. A break that **survives** is a coverage gap:
-report it. For example, no property checked the backoff schedule.
-
-Also break the harness: a draw from `Random.Default` must trip the replay check. The skeleton and engine were checked
-this way (template README, `SimulationEngineSelfTest`).
-
-## 10. CI wiring
-
-| Tier | Seeds | Budget | Contents |
-|---|---|---|---|
-| PR (smoke, no Docker) | 150 per suite, plus `corpusSeeds` | about 5 s per suite; the whole sim tier in seconds (one engine: 4 classes, about 2.3 s) | sweeps, scenario tests, mutant catches, known-bug pins |
-| nightly / manual | 2,000–10,000+, chunked | minutes | the same suites, run through `scripts/seed-sweep.sh` |
-| real-infra (Docker) | 5–10 sampled seeds | under 10 min | conformance tests |
-
-- The Gradle test JVM must receive `sim.*` properties, and `SIM_*` must be **task inputs**. Otherwise a repro run is
-  UP-TO-DATE and silently does nothing. Copy the snippet in `templates/kotlin/README.md`.
-- A class-level `@Timeout` caps long sweeps, so chunk them. Tests that expect the default seed set must pin the
-  explicit seed parameters, or an exported `SIM_SEEDS` leaks into them.
-- **A failing seed in CI:** copy the seed from the failure into the issue, reproduce it locally with `SIM_SEED`, add
-  the seed to `corpusSeeds`, and either fix the bug or pin it as a known bug in the same PR.
-
-## 11. Reporting findings
-
-For each finding, give:
-- a **minimal repro**: a deterministic scenario test of a few ops, plus the seed;
-- the **invariant** violated, with its formal name;
-- **prod reachability**: does production's environment allow it? Consider clock source, real concurrency, deployment
-  config (is the feature even on?), and whether every op is an operation production can perform;
-- **severity**: what breaks, for whom, and how often;
-- **found by**: sweep, scenario, formal model, review or mutant. Be honest; it shapes where effort goes.
-
-Two examples:
-- A bug catch needed a backward observation-clock step that `System::nanoTime` can't produce, so it was latent and
-  model-only for now.
-- A repro first used an illegal direct table write (a review caught it); it was rewritten with legal calls only.
+- **8. Conformance** (required for every hand-written model): generate ops up front from the seed, replay the same list against the real dependency, compare per-op results and end state, and fail with seed, op index and diff. Choose the seed sample by coverage (`greedyCoverSeeds`), not by taste. Give every real op a timeout; never assert inside runtime callbacks.
+- **9. Mutation-check every property:** break the SUT or model so the property should fail, confirm the **intended** ID fails, restore, and record it in the PR. A break that survives is a coverage gap: report it.
+- **10. CI wiring:** PR tier about 150 seeds plus `corpusSeeds`, no Docker, seconds per suite; nightly 2,000+ seeds via `scripts/seed-sweep.sh`; real-infra conformance on 5-10 seeds. `SIM_*` must be Gradle task inputs, or a repro run is UP-TO-DATE and does nothing. A failing CI seed: copy it to the issue, reproduce with `SIM_SEED`, add it to `corpusSeeds`, fix or pin as a known bug in the same PR.
+- **11. Reporting a finding:** minimal repro (scenario test plus seed), the violated invariant by formal name, prod reachability, severity, and found-by (sweep, scenario, formal model, review or mutant).
 
 ## Anti-patterns (from one engine and a durable-execution dry run)
 

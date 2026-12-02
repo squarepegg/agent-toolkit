@@ -1,6 +1,6 @@
 ---
 name: architecture-constraints
-description: Use when turning architectural rules (layering, dependency direction, data ownership, "X must never call Y", config bounds) into executable fitness functions such as ArchUnit tests for JVM code, or when auditing existing ArchUnit/fitness tests for missing reasons. Every rule gets a provenance header (reason, who set it, the decision or incident behind it, what would make us revisit it) and the regeneration test "if this changed after regeneration, would we care?". Rules without a reason are flagged, not enforced. Produces proposed files only.
+description: Use when turning architectural rules (layering, dependency direction, data ownership, "X must never call Y", config bounds) into executable fitness functions such as ArchUnit tests for JVM code, or when auditing existing ArchUnit/fitness tests for missing reasons. Steps 1-7 propose files only; step 8 edits the repo after an owner decision.
 ---
 
 # Architecture constraints
@@ -30,18 +30,20 @@ Read `../_shared/conventions.md` first.
 5. **Draft** each rule with the header from `reference/provenance-header.md`, into
    `docs/phoenix/proposals/YYYY-MM-DD-<slug>/`. A rule whose `Reason` is unknown is drafted
    **disabled** (`@Disabled("no provenance: …")`) in a separate `FlaggedConstraints` file.
-6. **Verify the draft is true today.** Best: compile and run the drafts in a throwaway
+6. **Verify the draft is true today.** Compile and run the drafts in a throwaway
    `git worktree`, and mutation-check each rule. **The mutation must be the failure the
    rule's `Reason` names**, not just any forbidden dependency. Example: a readiness rule whose
    Reason is "gating on the schema registry deadlocks rollouts" must fail when the registry is
-   injected. The Offers draft missed exactly this; it was caught in review. Then
-   check that every class named in the Reason is covered by the rule. At minimum, grep for
-   current violations. A proposed rule that already fails is a
-   finding: report it, and do not weaken the rule to make it pass. Then run
+   injected. A first draft missed exactly this and was only caught in review. Then
+   check that every class named in the Reason is covered by the rule. Only if the repo cannot
+   build or run the tests here, fall back to grepping for current violations, and mark every
+   rule `unmutated` in the report: such a rule stays `proposed`, never confirmed. A proposed rule
+   that already fails is a finding: report it, and do not weaken the rule to make it pass. Then run
    `check_provenance.py --strict` on the drafts.
 7. **Report** at `docs/phoenix/YYYY-MM-DD-architecture-constraints-<slug>.md`. List any test
-   dependency to add (ArchUnit is not in any repo today: `com.tngtech.archunit:archunit:1.4.1`).
-8. **Promote a flagged rule when its owner decides.** A flagged rule asks a question. Bring it
+   dependency to add (for example `com.tngtech.archunit:archunit:1.4.1` when the repo lacks ArchUnit).
+8. **Promote a flagged rule when its owner decides** (not part of the proposal run: it edits the
+   repo, so start it only after the owner has answered). A flagged rule asks a question. Bring it
    back to the team; do not leave it disabled, because a disabled test checks nothing.
    - **Rejected:** delete the flagged rule, and note the decision where the repo records them.
    - **Confirmed:** write `Reason`, `Set by` (the person who decided, and the date) and
@@ -52,8 +54,8 @@ Read `../_shared/conventions.md` first.
      fail the rule and name the violating dependency. Add a test for any wiring the refactor
      moves: a dependency that silently stops being injected passes every unit test.
    - Run `check_provenance.py --strict` on the result.
-   Offers example: rule 8 below was confirmed, and `EvaluateController`'s `RestateClient`
-   call moved into `DecisionService`.
+   Example: rule 8 below was confirmed, and `ChargeController`'s `GatewayClient`
+   call moved into `ChargeService`.
 
 ## Findings table
 
@@ -62,12 +64,12 @@ Read `../_shared/conventions.md` first.
 
 Status: `proposed`, `flagged: no reason`, `not architecture`, `behavioural → eval-tiering`.
 
-## Example (abridged, from `examples/offers-constraints.md`)
+## Example (invented, abridged)
 
 | # | rule | regeneration test | reason (source) | mechanism | holds? | status |
 |---|---|---|---|---|---|---|
 | 4 | `HealthController` depends on no downstream | yes: rollout deadlock | `HealthController.kt` KDoc | ArchUnit | yes; mutation check fails it | proposed |
-| 8 | controllers do not use clients directly | don't know | none found | ArchUnit | **no**: `EvaluateController` imports `RestateClient` | flagged: no reason (disabled); later confirmed by the team and enforced after a refactor (step 8) |
+| 8 | controllers do not use clients directly | don't know | none found | ArchUnit | **no**: `ChargeController` imports `GatewayClient` | flagged: no reason (disabled); later confirmed by the team and enforced after a refactor (step 8) |
 
 ## Known limitations
 
