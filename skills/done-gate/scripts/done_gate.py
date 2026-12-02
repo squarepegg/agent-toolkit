@@ -3,7 +3,7 @@
                       with the output tail; the agent keeps working. After `max_blocks` blocks in a session the gate stands down and says so.
   done_gate.py edit   PostToolUse hook (Edit|Write|MultiEdit): run the repo's `lint` command whose glob matches the edited file; non-zero exit
                       feeds the output back to the agent. `{file}` in a cmd is the absolute path.
-  done_gate.py omp-edit / omp-stop   the same two gates for omp (scripts/omp_extension.ts): one JSON event in, JSON out for the extension to map. omp sessions often run
+  done_gate.py omp-edit / omp-stop   the same two gates for extension hosts (omp: scripts/omp_extension.ts, Pi: scripts/pi_extension.ts): one JSON event in, JSON out for the extension to map. omp sessions often run
                       from a directory that is not a repo, so omp-edit records each repo an edit lands in and omp-stop gates every recorded repo plus the cwd.
 Entry keys: checks, lint, ignore (globs excluded from the tree hash: scratch/generated files), mode (enforce|advisory), max_blocks, timeout.
 advisory = run and report, never block. Stops early (loudly) when the same checks fail on an unchanged tree in 3 evaluations in a row.
@@ -196,20 +196,31 @@ def omp_edit(payload):
         if out: msgs.append(out.get("reason") or out["hookSpecificOutput"]["additionalContext"])
     return {"additionalContext": "\n\n".join(msgs)} if msgs else None
 
+def first_notice(root, sid):
+    """True once per tree and repo session. A stand-down notice costs the agent one extra turn, so the re-stop after it must stay silent (the notice text
+    varies between evaluations); a changed tree that still fails is announced again."""
+    _, entry, cfg = repo_entry({"cwd": root})
+    key = str(fingerprint(root, (entry or {}).get("ignore", cfg.get("ignore"))))
+    path = state_path({"session_id": sid}); st = load_state(path)
+    if st.get("noted") == key: return False
+    st["noted"] = key; save_state(path, st); return True
+
 def omp_stop(payload):
-    """session_stop of an omp main session: gate the cwd's repo and every repo edited in this omp process, each with its own counters.
-    -> {"decision": "block", "reason"} | {"continue": true, "additionalContext"} (stand-down notice: one extra turn to report it, none on a re-stop) | None."""
+    """session_stop / agent_before_settle of an omp or Pi main session: gate the cwd's repo and every repo edited in this process, each with its own counters.
+    -> {"decision": "block", "reason"} | {"continue": true, "additionalContext"} (stand-down notice: one extra turn to report it, announced once per failing tree) | None."""
     roots = []
     for d in [payload.get("cwd")] + touched_roots(payload):
         r = toplevel(d)
         if r and r not in roots: roots.append(r)
     blocks, notes = [], []
     for r in roots:
-        out = stop({"session_id": f"{payload.get('session_id') or ''}-{hashlib.sha1(r.encode()).hexdigest()[:8]}", "cwd": r})
+        sid = f"{payload.get('session_id') or ''}-{hashlib.sha1(r.encode()).hexdigest()[:8]}"
+        out = stop({"session_id": sid, "cwd": r})
         if not out: continue
-        (blocks if out.get("decision") == "block" else notes).append(out.get("reason") or out["systemMessage"])
+        if out.get("decision") == "block": blocks.append(out["reason"])
+        elif first_notice(r, sid): notes.append(out["systemMessage"])
     if blocks: return {"decision": "block", "reason": "\n\n".join(blocks + notes)}
-    if notes and not payload.get("stop_hook_active"): return {"continue": True, "additionalContext": "\n\n".join(notes)}
+    if notes: return {"continue": True, "additionalContext": "\n\n".join(notes)}
     return None
 
 def main(argv):

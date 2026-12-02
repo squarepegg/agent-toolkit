@@ -3,42 +3,20 @@
  * Run: bun skills/done-gate/tests/omp_extension.test.ts   (needs python3 + pyyaml + git; CI runs it with setup-bun). Exits non-zero on the first failed assertion.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { register } from "../scripts/omp_extension.ts";
+import { makeFixture } from "./fixture.ts";
 
 type Out = { decision?: string; reason?: string; continue?: boolean; additionalContext?: string } | undefined;
 type Handler = (event: object, ctx: object) => Promise<Out>;
 
-const sh = (cwd: string, ...argv: string[]) => execFileSync(argv[0], argv.slice(1), { cwd, stdio: "pipe" });
-const work = realpathSync(mkdtempSync(join(tmpdir(), "dg-omp-")));
-const repo = join(work, "proj");
-mkdirSync(repo);
-for (const argv of [["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]]) sh(repo, "git", ...argv);
-writeFileSync(join(repo, "f.txt"), "1");
-sh(repo, "git", "add", ".");
-sh(repo, "git", "commit", "-qm", "init");
-const config = join(work, "gates.yaml");
-writeFileSync(
-	config,
-	[
-		"max_blocks: 3",
-		"repos:",
-		"  proj:",
-		"    checks:",
-		"      - {name: flag, cmd: [test, -f, ok.flag]}",
-		"    lint:",
-		'      - {glob: "*.py", cmd: [python3, -m, py_compile, "{file}"]}',
-		"",
-	].join("\n"),
-);
+const { work, repo, config, state } = makeFixture("dg-omp-");
 
 function load(opts: Record<string, string> = {}) {
 	const handlers: Record<string, Handler> = {};
-	register({ on: (name: string, fn: Handler) => (handlers[name] = fn) } as unknown as ExtensionAPI, { config, state: join(work, "state"), ...opts });
+	register({ on: (name: string, fn: Handler) => (handlers[name] = fn) } as unknown as ExtensionAPI, { config, state, ...opts });
 	return handlers;
 }
 // omp sessions often start outside any repo: the cwd here is `work`, not `proj`.

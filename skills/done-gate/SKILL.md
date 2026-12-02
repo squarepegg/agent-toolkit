@@ -5,14 +5,14 @@ description: Make "done" require proof. A Stop hook runs the repo's real checks 
 
 # Done gate
 
-Hooks enforce; this skill is the manual. Needs `python3`, `pyyaml`, `git`. Everything lives in this directory (`scripts/done_gate.py`, `scripts/install.py`, `scripts/omp_extension.ts`, `gates.example.yaml`).
+Hooks enforce; this skill is the manual. Needs `python3`, `pyyaml`, `git`. Everything lives in this directory (`scripts/done_gate.py`, `scripts/install.py`, `scripts/omp_extension.ts`, `scripts/pi_extension.ts`, `gates.example.yaml`).
 
 ## Install (once per settings file)
 `python3 <skill>/scripts/install.py [--settings ~/.claude/settings.json] [--config PATH] [--state PATH]`
 Default settings file is `./.claude/settings.json`. Re-run to update paths; `--uninstall` removes only done-gate entries. Hooks apply to the next session.
 
-## Install under omp
-omp ignores the `hooks` key of Claude settings, so the Claude install above gates nothing there. `python3 <skill>/scripts/install.py --harness omp [--config PATH] [--state PATH]` writes `done-gate.ts` into `~/.omp/agent/extensions` (`--extensions-dir` to change it, `--uninstall` to remove it; restart omp). It maps omp's `session_stop` and `tool_result` events onto the same gate. omp sessions often start outside any repo, so the stop gate covers the cwd's repo and every repo this omp process changed with the edit/write tools; repos changed only through bash are not covered. A gate that cannot run (python3 or pyyaml missing, crash, timeout) is reported as NOT verified, never as a pass. Both installs can coexist: nothing fires twice.
+## Install under omp or Pi
+omp and Pi ignore the `hooks` key of Claude settings, so the Claude install above gates nothing there. `python3 <skill>/scripts/install.py --harness omp|pi [--config PATH] [--state PATH]` writes `done-gate.ts` into `~/.omp/agent/extensions` or `~/.pi/agent/extensions` (`--extensions-dir` to change it, `--uninstall` to remove it; restart the harness). It maps omp's `session_stop` or Pi's `agent_before_settle`, plus `tool_result` after edit/write, onto the same gate. These sessions often start outside any repo, so the stop gate covers the cwd's repo and every repo this process changed with the edit/write tools; repos changed only through bash are not covered. A stand-down notice is announced once per failing tree. A gate that cannot run (python3 or pyyaml missing, crash, timeout) is reported as NOT verified, never as a pass. All installs can coexist: nothing fires twice.
 
 ## Configure a repo
 Run `python3 <skill>/scripts/detect.py <repo> [--trial]` to draft an entry from the commands the repo already defines. Priority: scripts named in the repo's `AGENTS.md`/`CLAUDE.md` (a path like scripts/foo.sh; these replace manifest guesses), then package.json scripts, Makefile, go, cargo, swift, pytest/ruff/mypy, then check-named `scripts/*.sh` when the docs name none. It prints the draft on stdout and where each check came from on stderr, and never writes: review, then merge into the config. `--trial` runs each check once (120s cap) and reports pass/fail and seconds, so wrong or slow picks show before they gate you; drop anything over ~60s (simulator, full lint, CI-style scripts) or give it a longer `timeout`. Or copy `gates.example.yaml` by hand. Entries are keyed by the repo's directory name. Config lookup: `$DONE_GATE_CONFIG`, `$BRAIN_DIR/gates.yaml` (if you keep a knowledge-base checkout), `~/.config/done-gate/gates.yaml`.
