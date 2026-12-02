@@ -142,7 +142,7 @@
   },
   {
    "id": "agent-finds-race",
-   "quote": "Covers seeded op generators, a virtual clock, deterministic interleaving and fault injection",
+   "quote": "Determinism: virtual clock, single RNG, explicit interleaving, faults as ops",
    "kind": "model",
    "by": [
     "dst"

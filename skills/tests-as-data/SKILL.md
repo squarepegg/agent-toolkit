@@ -101,8 +101,8 @@ For choosing between options on such evidence use `evidence-gated-decisions`; fo
 - **Mutation**: break the production code on purpose (flip `+` to `-`, delete a branch). A test must go red with a useful
   message. Do it by hand on the 3 rows for the most important behaviours (the user names them, else the costliest); add a mutation tool in CI if a mutant survives.
 - **Oracle**: confirm expected values with something other than the code: the official doc, a slow reference
-  implementation, a domain expert or the real system. None available? Ask the user for the values; never copy them from
-  the code under test. If they can't say, mark those rows `unconfirmed` in the report.
+  implementation, a domain expert or the real system. None available? Ask the user; never copy values from the code
+  under test, and mark unconfirmed rows in the report. Mutation shows the tests catch faults, not that they are right.
 - **Dumbest implementation** that passes the table (a lookup of the rows)? Then the table is too small: add rows or a
   property (`property-tests-from-examples`).
 - Design the invariants and failure signals first with `correctness-first-design`.

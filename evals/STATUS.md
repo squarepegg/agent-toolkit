@@ -118,7 +118,7 @@ Cells are runs passed (`k/n`) or, for mutation-score tasks, mean mutants killed 
 | add a source tripwire | policy | A hash comparison of the mirrored file; nothing to show experimentally beyond 'hash changed'. |
 | give every real op a timeout | policy | About real runtimes that retry forever; no in-process experiment reproduces that. |
 | Engine and skeletons: templates/kotlin/ | gap | SimulationEngineSelfTest.kt is not run by any workflow (no JDK/Gradle job). The Python sketch (templates/python/dst.py) is exercised by every dst witness. |
-| Covers seeded op generators, a virtual clock, deterministic interleaving and fault injection | model | `dst` |
+| Determinism: virtual clock, single RNG, explicit interleaving, faults as ops | model | `dst` |
 
 ### evidence-gated
 
@@ -128,7 +128,7 @@ Cells are runs passed (`k/n`) or, for mutation-score tasks, mean mutants killed 
 | TLC must violate exactly that invariant on it. | tool | `skills/evidence-gated/tests/eval-test.sh` |
 | Every criterion needs a computed check | tool | `skills/evidence-gated/tests/eval-test.sh` |
 | can't be DECISIVE without attack_report and blind_check | tool | `skills/evidence-gated/tests/eval-test.sh` |
-| planted-bug check (95 bugs, each must fail its intended test; ~35 min, PAR=6) | gap | tests/planted-bugs.sh is not run by any workflow (about 35 minutes). |
+| planted-bug check (each bug must fail its intended test; ~35 min, PAR=6) | gap | tests/planted-bugs.sh is not run by any workflow (about 35 minutes). |
 | Criteria before options. | gap | Agent behaviour; no outcome task yet. |
 | Product or legal requirements go to their owner. | policy | An ownership rule. |
 | It proves ordering (the criteria existed in HEAD before the run), not honesty | policy | A stated limit. |
@@ -153,7 +153,7 @@ Cells are runs passed (`k/n`) or, for mutation-score tasks, mean mutants killed 
 | verdict.py is the verdict: a reviewer can make a row stricter, never looser. | tool | `skills/spec-first/tests/test_spec_first.py` |
 | Never edit any other section (the lock catches it) | tool | `skills/spec-first/tests/test_spec_first.py` |
 | bug must be caught by its named test | tool | `skills/spec-first/tests/planted_bugs.py` |
-| interview only about what the code cannot answer, one decision at a time, biggest first | model | `spec-first` |
+| biggest first, because early answers change later questions | model | `spec-first` |
 | Never ask how to build it. | gap | Interview behaviour; skills/spec-first/evals/run_evals.py is a live eval that does not write to the ledger. |
 | Fix each FAIL/UNSUPPORTED in code or by adding a test; never by changing a requirement or an existing test. | gap | Agent behaviour; the lock and guard catch edits (tool), but no outcome task checks that an agent chooses to fix the code. |
 
