@@ -233,8 +233,8 @@ mutants:
   old: lint failed on {os.path.relpath(f, root)} (exit {code})
   new: lint failed (exit {code})
 - id: cli-modes-swapped
-  old: 'fn = {"stop": stop, "edit": edit}.get(mode)'
-  new: 'fn = {"stop": edit, "edit": stop}.get(mode)'
+  old: 'fn = {"stop": stop, "edit": edit, "omp-stop"'
+  new: 'fn = {"stop": edit, "edit": stop, "omp-stop"'
 - id: cli-unknown-mode-ok
   old: 'if not fn: print(__doc__); return 2'
   new: 'if not fn: print(__doc__); return 0'
@@ -247,3 +247,30 @@ mutants:
 - id: cli-missing-cwd-uses-nothing
   old: toplevel(payload.get("cwd") or os.getcwd())
   new: toplevel(payload.get("cwd"))
+- id: omp-write-tool-not-linted
+  old: 'OMP_TOOLS, TOUCHED_KEEP_DAYS = ("edit", "write", "ast_edit"), 7'
+  new: 'OMP_TOOLS, TOUCHED_KEEP_DAYS = ("edit", "ast_edit"), 7'
+- id: omp-hashline-header-only-first-line
+  old: 'HASHLINE_HEADER = re.compile(r"^\[([^\]\n]+?)(?:#[0-9A-Fa-f]{4})?\]\s*$", re.M)'
+  new: 'HASHLINE_HEADER = re.compile(r"^\[([^\]\n]+?)(?:#[0-9A-Fa-f]{4})?\]\s*$")'
+- id: omp-duplicate-paths-kept
+  old: 'if p not in out: out.append(p)'
+  new: 'out.append(p)'
+- id: omp-touched-shared-across-processes
+  old: 'return os.path.join(state_dir(), f"touched-{pid}.txt")'
+  new: 'return os.path.join(state_dir(), "touched-x.txt")'
+- id: omp-edit-outside-repo-recorded
+  old: '        if not root: continue'
+  new: '        if False: continue'
+- id: omp-repos-share-one-counter
+  old: 'stop({"session_id": f"{payload.get(''session_id'') or ''''}-{hashlib.sha1(r.encode()).hexdigest()[:8]}", "cwd": r})'
+  new: 'stop({"session_id": payload.get(''session_id''), "cwd": r})'
+- id: omp-stand-down-hides-blocks
+  old: '    if blocks: return {"decision": "block", "reason": "\n\n".join(blocks + notes)}'
+  new: '    if blocks: return {"decision": "block", "reason": "\n\n".join(blocks)}'
+- id: omp-stand-down-notice-repeats
+  old: 'if notes and not payload.get("stop_hook_active"): return'
+  new: 'if notes: return'
+- id: omp-stop-mode-unregistered
+  old: '"omp-stop": omp_stop, '
+  new: ''

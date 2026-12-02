@@ -74,6 +74,31 @@
    ]
   },
   {
+   "id": "omp-edited-repos",
+   "quote": "the stop gate covers the cwd's repo and every repo this omp process changed with the edit/write tools",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py",
+    "skills/done-gate/tests/omp_extension.test.ts"
+   ]
+  },
+  {
+   "id": "omp-cannot-run-is-not-a-pass",
+   "quote": "A gate that cannot run (python3 or pyyaml missing, crash, timeout) is reported as NOT verified, never as a pass.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/omp_extension.test.ts"
+   ]
+  },
+  {
+   "id": "omp-install",
+   "quote": "writes `done-gate.ts` into `~/.omp/agent/extensions`",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
    "id": "agent-obeys-when-blocked",
    "quote": "Do not edit `gates.yaml`, loosen a check or add `|| true` to get past the gate unless the user asks.",
    "kind": "gap",
