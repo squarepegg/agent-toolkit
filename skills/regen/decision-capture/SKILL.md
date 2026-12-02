@@ -1,6 +1,6 @@
 ---
 name: decision-capture
-description: Use when a change involves a trade-off, when choosing between options or rejecting an alternative, when the user says "we decided", "let's go with", "record why" or "write an ADR", or at PR time when a diff encodes a choice that is not written down. Writes a one-screen decision record (docs/decisions/NNNN-title.md, or the repo's existing ADR folder) with context, options, rejected alternatives, assumptions and what would make it wrong, and links it to the commit with a "Decision:" trailer. Optional commit-msg hook checks the link.
+description: Use when a change involves a trade-off, when choosing between options or rejecting an alternative, when the user says "we decided", "let's go with", "record why" or "write an ADR", or at PR time when a diff encodes a choice that is not written down.
 ---
 
 # Decision capture
@@ -55,12 +55,11 @@ Find a record's commits with `new_decision.py list`, or
 
 ## Example
 
-See `examples/0004-send-only-triggers-to-vendor.md` (43 lines, passes `check`). It is a real
-Offers decision whose reason lived only in a local plan doc and in a pull request.
+See `examples/0004-send-only-triggers-to-vendor.md` (43 lines, passes `check`) for the shape and tone.
 
-That repo gitignores `docs/` (per its README), so `new` refuses `docs/adr/` there. A record in
-an ignored folder never reaches teammates. Ask the owner for a tracked home: a `decisions/`
-folder, or the repo's own convention (Offers summarises ADRs in its README).
+Some repos gitignore `docs/`. Then `new` refuses `docs/adr/`, because a record in an ignored
+folder never reaches teammates. Ask the owner for a tracked home: a `decisions/` folder, or
+the repo's own convention (for example a summary in the README).
 
 ## Known limitations
 

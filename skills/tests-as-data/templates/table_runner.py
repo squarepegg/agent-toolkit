@@ -5,6 +5,7 @@ Table  cases/*.csv   header row, then one stateless row per case; columns are th
                      `expected` (required; a blank cell fails the parse, so no row can skip its assertion).
 Golden cases/*.in    TARGET gets the file text; the result is compared with the sibling *.golden file.
 Every case runs twice and must give the same output. Failures print a unified diff.
+A golden case with no .golden file fails (an empty output must be approved too), and so does a directory with no cases.
 Approve new/changed goldens only by a human:  APPROVE=1 python3 table_runner.py   (refused when CI is set).
 """
 import csv, difflib, glob, os, sys
@@ -30,22 +31,27 @@ def check(name, got1, got2, want):
 
 
 def run(cases_dir, target=None, approve=False):
-    target, fails = target or TARGET, []
+    target, fails, n = target or TARGET, [], 0
     if approve and os.environ.get("CI"): raise SystemExit("refusing to approve goldens in CI")
     for p in sorted(glob.glob(os.path.join(cases_dir, "*.csv"))):
         for name, row, exp in table_cases(p):
+            n += 1
             fails += check(name, str(target(**row)), str(target(**row)), exp)
     for p in sorted(glob.glob(os.path.join(cases_dir, "*.in"))):
+        n += 1
         gp = p[:-3] + ".golden"
         with open(p, encoding="utf-8") as f: text = f.read()
         a, b = str(target(text)), str(target(text))
-        want = ""
+        want = None
         if os.path.exists(gp):
             with open(gp, encoding="utf-8") as f: want = f.read()
         if approve and a == b and want != a:
             with open(gp, "w", encoding="utf-8") as f: f.write(a)
             print(f"approved {gp}"); continue
-        fails += check(os.path.basename(p), a, b, want)
+        if want is None and a == b:
+            fails.append(f"{os.path.basename(p)}: no approved golden {os.path.basename(gp)} (a human approves with APPROVE=1)"); continue
+        fails += check(os.path.basename(p), a, b, want or "")
+    if n == 0: fails.append(f"no cases found in {cases_dir} (*.csv, *.in): nothing was checked")
     return fails
 
 

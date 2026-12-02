@@ -27,7 +27,7 @@
   },
   {
    "id": "interview-surfaces-decisions",
-   "quote": "interview only about what the code cannot answer, one decision at a time, biggest first",
+   "quote": "biggest first, because early answers change later questions",
    "kind": "model",
    "by": [
     "spec-first"

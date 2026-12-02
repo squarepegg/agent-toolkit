@@ -1,4 +1,4 @@
-merge-ready: no (1 confirmed blocker/major, 1 to validate)
+merge-ready: no (1 confirmed blocker/major, 1 to validate, human review: required (independent reviewer))
 finder passes: 2 (tier T3 needs 2)
 
 ## Confirmed

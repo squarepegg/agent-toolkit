@@ -1,6 +1,6 @@
 ---
 name: implementation-memory-audit
-description: Use BEFORE refactoring, cleaning up, simplifying, rewriting, migrating or regenerating existing code, and whenever asked to remove "unnecessary" retries, timeouts, null checks, try/catch blocks, fallbacks, special cases or magic numbers. Finds scar tissue in a module and traces each piece to the commit, PR and incident that introduced it, then proposes a test or constraint that preserves the lesson. Not for new code.
+description: Use BEFORE refactoring, cleaning up, simplifying, rewriting, migrating or regenerating existing code, and whenever asked to remove "unnecessary" retries, timeouts, null checks, try/catch blocks, fallbacks, special cases or magic numbers. Not for new code.
 ---
 
 # Implementation memory audit
@@ -49,12 +49,12 @@ Read `../_shared/conventions.md` first. Rules that matter most here: never remov
 
 Group adjacent lines that implement one behaviour into one row.
 
-## Example (abridged, from `examples/offers-vendor-clients.md`)
+## Example (invented, abridged)
 
 | # | location | what it does | origin | lesson | guard | proposed guard | status |
 |---|---|---|---|---|---|---|---|
-| 1 | `VendorHttpClient.kt:207-221` | retries only resets/closed-before-response, never `ConnectException` | `commit-B` · PR-B · prod: ~6 fail-opens/7h | stated: "fresh-dial failures … a retry just burns the 200ms hot-path budget" (commit-B) | pinned (`VendorRetryTest`) | none needed | scar: guarded |
-| 12 | `VendorHttpClient.kt:114-117` | offer id falls back `contentId` → `id` → `offerId` | `commit-A` · PR-A · none found | unknown. Vendor's DTO sends only `contentId` | none | contract test against Vendor's response schema | unknown, do not remove |
+| 1 | `GatewayClient.kt:88-102` | retries only resets/closed-before-response, never a read timeout | `commit-B` · PR-B · incident: duplicate charges | stated: "a retried charge after a read timeout bills twice" (commit-B) | pinned (`GatewayRetryTest`) | none needed | scar: guarded |
+| 7 | `GatewayClient.kt:55-58` | customer id falls back `externalId` → `id` → `legacyId` | `commit-A` · PR-A · none found | unknown. The gateway's DTO documents only `externalId` | none | contract test against the gateway's response schema | unknown, do not remove |
 
 ## Known limitations
 

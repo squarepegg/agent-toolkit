@@ -1,6 +1,6 @@
 ---
 name: eval-tiering
-description: Use when auditing or improving a module's tests, asking which tests would survive a rewrite, finding missing invariants, contract tests or property tests, or turning an implementation-memory-audit's unguarded findings into tests. Classifies tests as ephemeral, durable or live, applies the "would a rewrite in another language invalidate this suite?" check, and drafts the missing durable evaluations (Kotest property and contract tests by default) as proposed files. Never deletes or edits existing tests.
+description: Use when auditing or improving a module's tests, asking which tests would survive a rewrite, finding missing invariants, contract tests or property tests, or turning an implementation-memory-audit's unguarded findings into tests. Never deletes or edits existing tests.
 ---
 
 # Eval tiering
@@ -47,7 +47,9 @@ Read `../_shared/conventions.md` first. **Do not delete, rewrite or move existin
    missed resets and dropped fields, and run:
    `python3 <this-skill-dir>/../_shared/scripts/mutate.py mutants.json --results '<module>/build/test-results/test/*.xml' --watch 'Properties|ContractTest' -- ./gradlew :<module>:test`.
    Every draft must kill at least one mutant. Add mutants until `--watch` lists none. Report the
-   kill table, and say which kills the old suite missed. Remove the worktree when done.
+   kill table, and say which kills the old suite missed. Remove the worktree when done. This step
+   is required. If the repo cannot build or run tests in this environment, mark every draft
+   `unverified: not run` in the report and say why; never present it as checked.
 7. **If CI failures are called "flaky"**, triage them before drafting retries or timeouts
    (`reference/ci-signal.md`). Bursts across branches mean a moving input, not a flake.
 8. **Report** at `docs/phoenix/YYYY-MM-DD-eval-tiering-<slug>.md` using the shared template.
@@ -62,16 +64,16 @@ Then a gap table:
 | # | missing evaluation | kind | source of the requirement | draft file |
 |---|---|---|---|---|
 
-## Example (abridged, from `examples/offers-clients.md`)
+## Example (invented, abridged)
 
 | test | tier | rewrite-safe? | protects | note |
 |---|---|---|---|---|
-| `VendorRetryTest` › does not retry a read timeout | ephemeral harness, durable intent | no: calls `internal fun retryOnConnectionReset` with Micronaut exception types | 200 ms budget | promote to a wire contract: stub Vendor stalls, so exactly one request is observed |
-| `VendorHttpClientTest` › request body contains only triggers | durable | yes, if run against the wire | deploy-order decision | keep |
+| `GatewayRetryTest` › does not retry a read timeout | ephemeral harness, durable intent | no: calls `internal fun retryOnConnectionReset` with framework exception types | 200 ms budget | promote to a wire contract: stub gateway stalls, so exactly one request is observed |
+| `GatewayClientTest` › request body contains only the charge fields | durable | yes, if run against the wire | deploy-order decision | keep |
 
 | # | missing evaluation | kind | source | draft |
 |---|---|---|---|---|
-| 2 | a dropped pooled connection is retried once and succeeds | contract | audit #2, PR-B | `VendorWireContractTest.kt` |
+| 1 | a dropped pooled connection is retried once and succeeds | contract | audit #1, PR-B | `GatewayWireContractTest.kt` |
 
 ## Known limitations
 
@@ -79,8 +81,8 @@ Then a gap table:
   followed. Read before trusting a tier.
 - "Survives a rewrite" is judged on the requirement, not the harness. Every Kotlin test needs
   porting. The question is whether it would still state a true requirement.
-- Drafts are compiled and run only if step 6 is done. They are still proposals: the user moves
-  them into `src/test`.
+- A draft is compiled and run only by step 6; one that skipped it is `unverified`. Drafts are still
+  proposals: the user moves them into `src/test`.
 - A mutation check proves a draft catches the planted bugs, not every regression. Its value is
   in the mutants chosen, so name them in the report.
 - Random property inputs miss exact boundaries unless the generator is biased towards them

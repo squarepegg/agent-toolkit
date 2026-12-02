@@ -1,6 +1,6 @@
 ---
 name: tests-as-data
-description: Use when an AI agent writes or changes the code and you need tests a human can trust and the agent cannot quietly weaken - TDD with an agent, golden/approval/snapshot tests, evals for LLM or agent output, flaky or non-deterministic tests, "do you trust these tests", "the agent keeps rewriting the tests", writing an eval/probe/grader for a prompt, skill or model change, "did the change work", table-driven or parameterized tests, characterization tests before a rewrite. Puts the contract (input, expected output) in small human-readable data files run by a tiny protected runner, and covers red-first TDD, golden test hygiene, deterministic eval graders and removing sources of non-determinism. Not for one-off unit tests of a pure function (use property-tests) or concurrency and fault behaviour (use dst).
+description: Use when an AI agent writes or changes the code and you need tests a human can trust and the agent cannot quietly weaken - TDD with an agent, golden/approval/snapshot tests, evals for LLM or agent output, flaky or non-deterministic tests, "do you trust these tests", "the agent keeps rewriting the tests", writing an eval/probe/grader for a prompt, skill or model change, "did the change work", table-driven or parameterized tests, characterization tests before a rewrite. Not for one-off unit tests of a pure function (use property-tests) or concurrency and fault behaviour (use dst).
 ---
 
 # Tests as data
@@ -9,7 +9,7 @@ When an agent writes the code, you are its customer. The tests are your contract
 expected output, setup) in small text files you can read in a diff, run by a **small runner** the agent is not
 expected to touch. Test code that the agent rewrites on every refactor is not a contract.
 Source: Matteo Vaccari, "Tests as data" (martinfowler.com/articles/tests-as-data.html), plus Ördög's Constrained
-Tests and Approval Testing. The guard script, the golden/determinism rules and the eval rules are this repo's additions.
+Tests and Approval Testing. The guard script, golden/determinism and eval rules are additions here.
 
 ## 1. Pick the form
 | Behaviour | Form | Cases live in |
@@ -65,7 +65,7 @@ altered, so keep it tiny and review any diff to it by hand. Never give the agent
 - Use goldens to **characterize** old behaviour before a rewrite: generate, review, approve, then run the same data
   against old and new implementations (the data file drives several runners: in-process, integration, old, new).
 - A golden of mostly irrelevant detail is noise: scrub or drop fields that are not part of the requirement.
-`templates/table_runner.py` is a ~70-line stdlib runner with table cases, golden compare, the double run and guarded approve.
+`templates/table_runner.py` is a ~70-line stdlib runner with table cases, golden compare, the double run and guarded approve. It fails on a case with no approved golden (even for empty output) and on a directory with no cases.
 
 ## 5. Determinism
 Every flaky test has a source. Remove it in the code under test, not with retries:
@@ -88,7 +88,9 @@ Same shape as the table: **probe = question + expected facts**. Different judge:
    schema or a parse. No model judge until one has been calibrated against labelled answers you wrote.
 2. A probe only measures something the model **cannot answer without** the thing under test. If the baseline already
    passes, the probe is dead; replace it.
-3. **Pre-register** before running: samples per probe (3+), the pass threshold, and the minimum gain. Do not tune probes
+3. **Pre-register** before running: samples per probe, the pass threshold, and the minimum gain. Unless the user sets
+   numbers, default to 5 samples per probe, a pass when at least 4 of 5 pass, and a gain of at least 20 points of
+   pass rate over the baseline on `dev`; write them down first. Do not tune probes
    or the grader against the results. Keep a `dev` split to decide and a `heldout` split that must not regress.
 4. Always run a **baseline arm** (without the change) and report with vs without, with cost, not an absolute score.
 5. Fixtures that pin the grader both ways: a known-good answer must pass and a known-bad answer must fail.
@@ -97,13 +99,14 @@ For choosing between options on such evidence use `evidence-gated-decisions`; fo
 
 ## 7. Check the tests themselves
 - **Mutation**: break the production code on purpose (flip `+` to `-`, delete a branch). A test must go red with a useful
-  message. Do it by hand on the 3 most important rows; automate in CI with a mutation tool when it pays.
-- **Oracle**: confirm the expected values with something other than the code: the official doc, a slow reference
-  implementation, a domain expert, or the real system. Mutation shows the tests catch faults, not that they are right.
+  message. Do it by hand on the 3 rows for the most important behaviours (the user names them, else the costliest); add a mutation tool in CI if a mutant survives.
+- **Oracle**: confirm expected values with something other than the code: the official doc, a slow reference
+  implementation, a domain expert or the real system. None available? Ask the user; never copy values from the code
+  under test, and mark unconfirmed rows in the report. Mutation shows the tests catch faults, not that they are right.
 - **Dumbest implementation** that passes the table (a lookup of the rows)? Then the table is too small: add rows or a
   property (`property-tests-from-examples`).
 - Design the invariants and failure signals first with `correctness-first-design`.
 
 ## 8. When not to use it
-Prototypes and spikes (learn first, add tests when you stabilize). Trivial code where a handwritten test is shorter than
-the runner. Anything where you have another cheap way to validate. Test data does not replace exploratory testing by a human.
+Prototypes and spikes (learn first, test once stable). Trivial code where a handwritten test is shorter than
+the runner. Anything with another cheap way to validate. It does not replace exploratory testing.

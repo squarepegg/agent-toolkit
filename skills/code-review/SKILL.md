@@ -1,16 +1,16 @@
 ---
 name: code-review
-description: Use when reviewing a PR, diff or design, deciding how much review a change needs, or when asked "is this safe to merge" or "do we need a human on this". Risk-triages the change first (tier T0-T3 from deterministic rules), then runs two-axis review (Standards vs Spec) in separate passes with a finder/verifier split, confirmed / needs_validation / rejected verdicts, union of repeated runs, and targeted inline comments.
+description: Use when reviewing a PR, diff or design, deciding how much review a change needs, or when asked "is this safe to merge" or "do we need a human on this".
 ---
 
 # Code review
 
-Read-only until the user approves posting anything. Two scripts make the parts that should not vary deterministic: `scripts/triage.py` (how much review) and `scripts/findings.py` (what counts as a finding). The judgement in between is yours.
+Read-only until the user approves posting anything. Two scripts make the parts that should not vary deterministic: `scripts/triage.py` (how much review) and `scripts/findings.py` (what counts as a finding). The judgement in between is yours. Run them as `python3 <this-skill-dir>/scripts/<name>.py` (`<this-skill-dir>` = this file's dir) from the repo under review.
 
 ## 0. Triage before opening the diff
 
 ```bash
-python3 scripts/triage.py --base origin/main          # or --diff-file x.diff, --files a b c
+python3 <this-skill-dir>/scripts/triage.py --base origin/main          # or --diff-file x.diff, --files a b c
 ```
 
 Prints a tier from four factors, each 0-3: **impact** (blast radius of a failure), **boundary** (security and personal-data edges), **detectability** (would a failure be noticed, or fail silently), **recovery** (how hard to undo). Tier = highest factor, plus one when two or more factors are material.
@@ -46,13 +46,15 @@ Prints a tier from four factors, each 0-3: **impact** (blast radius of a failure
 Record findings as JSON (shape in the `scripts/findings.py` docstring), then:
 
 ```bash
-python3 scripts/findings.py validate run1.json
-python3 scripts/findings.py merge run1.json run2.json -o all.json
-python3 scripts/findings.py report all.json --tier T3     # exit 1 if invalid or too few passes
+python3 <this-skill-dir>/scripts/findings.py validate run1.json
+python3 <this-skill-dir>/scripts/findings.py merge run1.json run2.json -o all.json
+python3 <this-skill-dir>/scripts/findings.py report all.json --tier T3     # exit 1 if invalid or too few passes
 ```
 
 ## 4. Report
 Use the `report` output: merge-ready line, confirmed (blocking first), needs_validation, count of rejected, and **what you did not review**. If you say tests pass, show the command and counts.
+
+`merge-ready` is `no` (a confirmed blocker/major), `pending` (findings to validate, or T2/T3 without human sign-off) or `yes`. Only a human reviewer moves T2/T3 to `yes`: rerun `report` with `--human-signoff <their name>` once they say so. Never pass a name yourself or call `pending` ready.
 
 ## 5. Posting
 Nothing without approval. Then targeted inline comments on the lines, not one summary comment. A comment asking the author to investigate is fine for `needs_validation`. Reply to existing threads with evidence; resolve only what you addressed.

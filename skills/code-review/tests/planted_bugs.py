@@ -37,6 +37,11 @@ MUTANTS = [
     ("findings.py", "conf = sorted((f for f in fs if f[\"verdict\"] == \"confirmed\"), key=order)", "conf = sorted((f for f in fs if f[\"verdict\"] != \"rejected\"), key=order)", "unverified findings block merge"),
     ("findings.py", "errs.append(f\"{k} must be a list of non-empty strings (use [] if truly nothing)\")", "pass", "not_reviewed may be omitted"),
     ("findings.py", "if not errs:\n            json.dump", "if True:\n            json.dump", "merge writes output from invalid input"),
+    ("findings.py", "human_pending = tier in (\"T2\", \"T3\") and not signoff", "human_pending = False", "T2/T3 merge-ready without a human"),
+    ("findings.py", "human_pending = tier in (\"T2\", \"T3\") and not signoff", "human_pending = tier in (\"T3\",) and not signoff", "T2 skips the human"),
+    ("findings.py", "\"pending\" if nv or human_pending else", "\"pending\" if human_pending else", "unvalidated findings leave merge-ready yes"),
+    ("findings.py", "signoff = (signoff or \"\").strip()", "signoff = signoff or \"\"", "blank sign-off counts as a human"),
+    ("findings.py", "\"no\" if blocking else \"pending\"", "\"no\" if blocking and not signoff else \"pending\"", "sign-off overrides a confirmed blocker"),
 ]
 
 

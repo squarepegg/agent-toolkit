@@ -1,11 +1,11 @@
 ---
 name: property-tests-from-examples
-description: Use whenever asked "are these tests good enough/OK/sufficient", to review, write or improve unit tests, TDD, or a PR/diff that adds tests (assertEquals/expect/Assert with a few hand-picked inputs) in Kotlin/JVM, TypeScript, C#/Unity or Python. Finds the dumbest implementation that passes (hard-coded returns) and turns examples into property-based tests (kotest, jqwik, fast-check, FsCheck).
+description: Use whenever asked "are these tests good enough/OK/sufficient", to review, write or improve unit tests, TDD, or a PR/diff that adds tests (assertEquals/expect/Assert with a few hand-picked inputs) in Kotlin/JVM, TypeScript, C#/Unity or Python.
 ---
 
 # Property tests from examples
 
-Example tests let an implementation cheat. If `add(2,2)==4` is the only test, `return 4` passes. Once the inputs are generated, you are writing properties.
+Example tests let an implementation cheat. If `add(2,2)==4` is the only test, `return 4` passes. Generated inputs mean writing properties.
 Source: Sean Allen (Antithesis) on The Pragmatic Engineer, youtube OrXKvOjR-vI, 35:41.
 
 ## 1. Adversarial-implementer check
@@ -32,3 +32,6 @@ Check the repo's build file for an existing library before adding one.
 
 ## 4. Know the limits
 Stronger types would make many of these properties unnecessary: model states as sealed types or enums so invalid states don't compile. For stateful or distributed behaviour, such as ordering, retries, caching or partial failure across calls, use `correctness-first-design` to define the invariants and workload, then `deterministic-simulation-testing` to run them. Don't stretch unit properties to cover that.
+
+## 5. Output and stop condition
+One row per function: dumbest passing implementation | property kind | generator edge cases | status (`written`, `proposed`, or `none fits` + reason). Stop in one pass, once each function has a property that fails its dumb implementation or a `none fits` row.

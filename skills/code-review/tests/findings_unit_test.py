@@ -102,8 +102,26 @@ class Report(unittest.TestCase):
     def test_blocker_means_not_merge_ready(self):
         self.assertIn("merge-ready: no", findings.report(doc(f(severity="major")), None))
         self.assertIn("merge-ready: yes", findings.report(doc(f(severity="minor")), None))
-        # an unverified or refuted blocker does not block
-        self.assertIn("merge-ready: yes", findings.report(doc(f(severity="blocker", verdict="needs_validation", check="c")), None))
+
+    def test_unvalidated_finding_is_pending_not_ready(self):
+        # not a blocker (unconfirmed), but the review is not finished either
+        r = findings.report(doc(f(severity="blocker", verdict="needs_validation", check="c")), "T1")
+        self.assertIn("merge-ready: pending (0 confirmed blocker/major, 1 to validate", r)
+
+    def test_t2_t3_need_a_human_signoff_to_be_merge_ready(self):
+        clean = doc(f(severity="minor"), runs=2)
+        for tier, who in (("T2", "one reviewer"), ("T3", "independent reviewer")):
+            r = findings.report(clean, tier)
+            self.assertIn(f"merge-ready: pending (0 confirmed blocker/major, 0 to validate, human review: required ({who}))", r)
+            self.assertIn("merge-ready: yes (0 confirmed blocker/major, 0 to validate, human review: signed off by Ana)", findings.report(clean, tier, "Ana"))
+        self.assertIn("merge-ready: yes", findings.report(clean, "T1"))
+        self.assertIn("merge-ready: yes", findings.report(clean, "T0"))
+
+    def test_signoff_does_not_override_a_confirmed_blocker(self):
+        self.assertIn("merge-ready: no", findings.report(doc(f(severity="major")), "T3", "Ana"))
+
+    def test_blank_signoff_is_not_a_signoff(self):
+        self.assertIn("merge-ready: pending", findings.report(doc(f(severity="minor")), "T2", "  "))
 
     def test_confirmed_ordered_by_severity(self):
         r = findings.report(doc(f("A", severity="nit", line=1), f("B", severity="blocker", line=9, claim="z")), None)

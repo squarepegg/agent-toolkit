@@ -7,6 +7,8 @@ REPORT is the reviewer's markdown; only table rows '| <R1|E1> | PASS|FAIL|NOT CH
 Rules (the reviewer can make a verdict stricter, never looser):
   - every requirement and edge case needs exactly one row; a missing one is MISSING
   - a check covering the id that FAILED makes it FAIL; one NOT CHECKED makes it NOT CHECKED
+  - a manual check counts only with a person's attestation (attest.py), bound to this evidence: PASS or FAIL as
+    they recorded it; without one it stays NOT CHECKED, and one made against other evidence blocks DONE
   - PASS needs a citation that holds: a check id (C<n>) that covers the id and PASSED, or <path>:<line>
     in a file the change touched (an edge case: a test file), with the line present; otherwise UNSUPPORTED
   - a guard from evidence.py (spec changed, existing test changed) or a tree that changed since the evidence
@@ -98,6 +100,11 @@ def main(argv):
         return 2
     checks = {c["id"]: c for c in data["checks"]}
     blocks = list(data["guards"])
+    import attest as AT
+    att, problem = AT.load(args["--evidence"], data)
+    if problem: blocks.append(problem)
+    for cid, a in att.items():
+        checks[cid]["status"] = a["result"]; checks[cid]["reason"] = f"attested by {a['by']}"
     try:
         root = data["root"]
         if S.git(["rev-parse", "HEAD"], root).strip() != data["head"]: blocks.append("STALE: HEAD moved since the evidence was collected")

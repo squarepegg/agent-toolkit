@@ -1,6 +1,6 @@
 ---
 name: deletion-test
-description: Use at design review, or when asked whether a module, service, package or component boundary is safe to delete and regenerate, is too big or too small, or "has the right grain". Scores the component on comprehension, isolation, mutation ownership and contract, asks what would prove a regenerated version correct, and returns a verdict (grain too coarse, too fine, about right) with the three highest-leverage fixes. Report only; changes nothing.
+description: Use at design review, or when asked whether a module, service, package or component boundary is safe to delete and regenerate, is too big or too small, or "has the right grain". Report only; changes nothing.
 ---
 
 # Deletion test
@@ -41,16 +41,16 @@ Read `../_shared/conventions.md` first.
 | dimension | score 0–3 | evidence | what would raise it |
 |---|---|---|---|
 
-## Example (abridged, from `examples/offers-database.md`)
+## Example (invented, abridged)
 
 | dimension | score | evidence | what would raise it |
 |---|---|---|---|
-| mutation ownership | 2 | sole writer `OfferStateWriter.upsert`, called only from `RecordDecision` (restate). The cooldown *rules* live in `restate` and `shared`, not here | none for this module; the concept spans 4 modules |
-| contract | 2 | `V001__cooldown.cql` is the schema and a real-Cassandra test round-trips it, but `applyMigrations` loads that one file by name (`CassandraStore.kt:26`); a V002 would be silently skipped | apply every migration in order; test the applied set |
+| mutation ownership | 2 | sole writer `InvoiceStateWriter.upsert`, called only from `RecordPayment` (workflow). The dunning *rules* live in `workflow` and `shared`, not here | none for this module; the concept spans 4 modules |
+| contract | 2 | `V001__dunning.sql` is the schema and a real-database test round-trips it, but `applyMigrations` loads that one file by name (`Store.kt:26`); a V002 would be silently skipped | apply every migration in order; test the applied set |
 
-Verdict: **grain too fine**. A thin persistence adapter. The cooldown concept spans
-`shared`, `database`, `restate` and `api-service`. Deleting this module is mild inconvenience;
-deleting the cooldown concept is not.
+Verdict: **grain too fine**. A thin persistence adapter. The dunning concept spans
+`shared`, `database`, `workflow` and `api`. Deleting this module is mild inconvenience;
+deleting the dunning concept is not.
 
 ## Known limitations
 

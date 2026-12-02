@@ -1,6 +1,6 @@
 ---
 name: spec-first
-description: Write a checkable spec with the user before code exists (read the code, then interview only about what the code cannot answer, one decision at a time, biggest first, defaults marked assumed), then verify the finished change against it with a reviewer that sees only the spec, the diff and the raw output. Use when asked to spec, scope or think through a feature before building it, when a large request leaves its main decisions open, or when asked to verify/prove a change built from a spec. Not for a change one prompt fully describes; for a component that must survive adversarial attack use adversarial-sdlc.
+description: Use when asked to spec, scope or think through a feature before building it, when a large request leaves its main decisions open, or when asked to verify/prove a change built from a spec. Not for a change one prompt fully describes; for a component that must survive adversarial attack use adversarial-sdlc.
 ---
 
 # Spec first
@@ -15,7 +15,7 @@ definition of done; a script, not a model, decides what passed.
 | B. Build | a fresh session | the change; `## Deviations` in the spec | the spec |
 | C. Verify | `evidence.py` + a fresh reviewer process + `verdict.py` | `STATUS: DONE` or `NOT DONE` | the scripts |
 
-Scripts are in `scripts/` next to this file (call them by absolute path). Stdlib Python 3.9+, git, bash.
+Scripts are in `scripts/` next to this file. Call them as `<this-skill-dir>/scripts/<name>` (absolute path); the current directory stays the repository being specced. Stdlib Python 3.9+, git, bash.
 
 ## A. Interview
 
@@ -40,8 +40,8 @@ Scripts are in `scripts/` next to this file (call them by absolute path). Stdlib
    a check. Requirements describe observable behaviour (the linter warns on implementation words). Don't pin
    test counts. Keep it to a page when the work allows. `- Tests: <globs>` under Constraints if the repo's test
    files don't match the defaults.
-7. `python3 scripts/spec.py lint specs/<topic>.md` until 0 errors. Show the decisions (assumed ones marked),
-   fix until the user accepts, then `python3 scripts/spec.py accept specs/<topic>.md` (sets Status, writes the
+7. `python3 <this-skill-dir>/scripts/spec.py lint specs/<topic>.md` until 0 errors. Show the decisions (assumed ones marked),
+   fix until the user accepts, then `python3 <this-skill-dir>/scripts/spec.py accept specs/<topic>.md` (sets Status, writes the
    lock with the normative hash and the base commit). Do not accept with open questions; the linter refuses.
 8. Hand off; do not build in this session unless asked:
    ```text
@@ -61,10 +61,15 @@ size. For a small change, the build and the tests are enough.
 
 1. Deviations that contradict a requirement: ask the user first. Accepted → edit the spec and re-run
    `spec.py accept`; rejected → fix the code.
-2. `python3 scripts/evidence.py specs/<topic>.md --out "$TMPDIR/spec-first/<topic>"` — runs every command check,
+2. `python3 <this-skill-dir>/scripts/evidence.py specs/<topic>.md --out "$TMPDIR/spec-first/<topic>"` — runs every command check,
    records literal output, marks manual checks NOT CHECKED, and raises guards (spec changed since accept, existing
    test modified/deleted). The evidence dir must be outside the repo.
-3. `bash scripts/review.sh specs/<topic>.md "$TMPDIR/spec-first/<topic>"` — a fresh process gets only
+   Manual checks stay NOT CHECKED, and a NOT CHECKED id cannot reach DONE. Ask the user to do each one (the spec
+   says what to do and what to see), then record what they report, under their name, before the review:
+   `python3 <this-skill-dir>/scripts/attest.py record "$TMPDIR/spec-first/<topic>" C3 PASS|FAIL --by <their name> [--note "<what they saw>"]`.
+   Never attest for the user or for yourself. An attestation is tied to the evidence: after any later change to
+   the diff or the spec, rerun `evidence.py` and ask again.
+3. `bash <this-skill-dir>/scripts/review.sh specs/<topic>.md "$TMPDIR/spec-first/<topic>"` — a fresh process gets only
    `templates/reviewer-brief.md` + spec + evidence + diff, read-only: `pi -p --no-session --no-context-files
    --no-skills --tools read` if `pi` is on PATH, else `claude -p --allowedTools Read Grep Glob --disallowedTools
    Bash Edit Write NotebookEdit`; override with `SPEC_REVIEW_RUNNER` (e.g. a different model: cross-model review).
@@ -87,7 +92,7 @@ size. For a small change, the build and the tests are enough.
   attack: an accepted spec is its requirements file (`sdlc.sh --project <p> spec specs/<topic>.md`); its decisions
   and edge cases seed the sdlc spec's invariants and failure modes.
 - `doubt-driven-development`: in-flight doubt on one decision; phase C is the end-of-change check.
-- `evidence-gated-decisions`: for design trade-offs surfaced during the interview.
+- `evidence-gated-decisions`: for design trade-offs surfaced during the interview. It overrides "default first": a hard-to-reverse one gets an options table, no default, and stays open until the owner decides.
 
 Tests: `python3 tests/test_spec_first.py` (unit + determinism), `python3 tests/planted_bugs.py` (each planted
 bug must be caught by its named test), `python3 evals/run_evals.py` (live agent evals, costs tokens).
