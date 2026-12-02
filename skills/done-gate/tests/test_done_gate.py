@@ -222,6 +222,89 @@ class Gate(unittest.TestCase):
         for k in ("BRAIN_DIR", "DONE_GATE_STATE"): os.environ.pop(k)
         self.assertEqual(done_gate.state_dir(), os.path.join(tempfile.gettempdir(), "done-gate"))
 
+class Omp(unittest.TestCase):
+    """omp-edit / omp-stop: omp sessions run from a directory that is not a repo, so the gate must follow the repos the session edited."""
+    def setUp(self):
+        self.brain = tempfile.mkdtemp(); self.work = os.path.realpath(tempfile.mkdtemp())          # work/ is NOT a git repo; work/a and work/b are
+        for k, v in (("DONE_GATE_CONFIG", f"{self.brain}/gates.yaml"), ("DONE_GATE_STATE", f"{self.brain}/state")): os.environ[k] = v
+        os.environ.pop("BRAIN_DIR", None)
+        for n in "ab":
+            d = os.path.join(self.work, n); os.makedirs(d)
+            for c in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]): sh(d, "git", *c)
+            open(f"{d}/f.txt", "w").write("1"); sh(d, "git", "add", "."); sh(d, "git", "commit", "-qm", "i")
+        yaml.safe_dump({"max_blocks": 2, "repos": {n: {"checks": [{"name": f"check-{n}", "cmd": ["test", "-f", "ok.flag"]}], "lint": [{"glob": "*.py", "cmd": ["python3", "-m", "py_compile", "{file}"]}]} for n in "ab"}}, open(f"{self.brain}/gates.yaml", "w"))
+
+    def touch(self, repo, text="2"): open(f"{self.work}/{repo}/f.txt", "w").write(text)
+    def wrote(self, rel, pid=7, tool="write"): return done_gate.omp_edit({"session_id": "s", "cwd": self.work, "host_pid": pid, "tool_name": tool, "input": {"path": rel}})
+    def stop(self, pid=7, **kw): return done_gate.omp_stop({"session_id": "s", "cwd": self.work, "host_pid": pid, **kw})
+
+    def test_paths_come_from_path_paths_or_hashline_headers_and_resolve_against_the_cwd(self):
+        P = lambda tool, **inp: done_gate.omp_paths({"tool_name": tool, "cwd": "/w", "input": inp})
+        self.assertEqual(P("write", path="a/x.py"), ["/w/a/x.py"])
+        self.assertEqual(P("write", path="/abs/x.py"), ["/abs/x.py"])
+        self.assertEqual(P("edit", path="a/x.py", paths=["a/x.py", "b/y.py"], input="[a/x.py#AB12]\nPUT 1:\n+z\n"), ["/w/a/x.py", "/w/b/y.py"])
+        self.assertEqual(P("edit", input="[a/x.py#AB12]\nPUT 1:\n+z\n[b/y.md#00FF]\nCUT 2\n+[not a header] x"), ["/w/a/x.py", "/w/b/y.md"])
+        self.assertEqual(P("bash", path="a/x.py"), [])
+        self.assertEqual(done_gate.omp_paths({"tool_name": "write", "input": "junk"}), [])
+
+    def test_edit_lints_the_file_in_its_own_repo_and_records_that_repo(self):
+        open(f"{self.work}/a/bad.py", "w").write("def (:\n"); open(f"{self.work}/b/ok.py", "w").write("x = 1\n")
+        out = self.wrote("a/bad.py"); self.assertIn("lint failed on bad.py", out["additionalContext"]); self.assertIn("SyntaxError", out["additionalContext"])
+        self.assertIsNone(self.wrote("b/ok.py"))
+        self.assertEqual(sorted(done_gate.touched_roots({"host_pid": 7})), [f"{self.work}/a", f"{self.work}/b"])
+
+    def test_edit_outside_any_repo_is_ignored_and_a_deleted_file_still_records_its_repo(self):
+        loose = os.path.join(tempfile.mkdtemp(), "loose.py"); open(loose, "w").write("def (:\n")
+        self.assertIsNone(self.wrote(loose)); self.assertEqual(done_gate.touched_roots({"host_pid": 7}), [])
+        self.assertIsNone(self.wrote("a/gone/deleted.py")); self.assertEqual(done_gate.touched_roots({"host_pid": 7}), [f"{self.work}/a"])
+
+    def test_stop_from_a_non_repo_cwd_gates_every_edited_repo(self):
+        self.touch("a"); self.touch("b")
+        self.assertIsNone(self.stop())                                                       # nothing recorded yet: the cwd is no repo, nothing to gate
+        self.wrote("a/f.txt"); self.wrote("b/f.txt")
+        out = self.stop(); self.assertEqual(out["decision"], "block"); self.assertIn("check-a", out["reason"]); self.assertIn("check-b", out["reason"])
+        for n in "ab": open(f"{self.work}/{n}/ok.flag", "w").write("x")
+        self.assertIsNone(self.stop())
+
+    def test_edited_repos_are_per_omp_process(self):
+        self.touch("a"); self.wrote("a/f.txt", pid=7)
+        self.assertIsNone(self.stop(pid=8)); self.assertEqual(self.stop(pid=7)["decision"], "block")
+
+    def test_dead_process_files_are_pruned_when_a_new_repo_is_recorded(self):
+        os.makedirs(f"{self.brain}/state"); stale = f"{self.brain}/state/touched-9.txt"; open(stale, "w").write("x\n")
+        os.utime(stale, (1, 1)); self.wrote("a/f.txt"); self.assertFalse(os.path.exists(stale))
+
+    def test_block_budget_and_stand_down_are_counted_per_repo(self):
+        self.touch("a"); self.wrote("a/f.txt")
+        self.assertIn("(1/2)", self.stop()["reason"]); self.assertIn("(2/2)", self.stop()["reason"])
+        out = self.stop(); self.assertTrue(out["continue"]); self.assertIn("NOT verified", out["additionalContext"]); self.assertNotIn("decision", out)
+        self.touch("b"); self.wrote("b/f.txt")                                               # b has its own budget; a stays stood down and is reported alongside
+        out = self.stop(); self.assertEqual(out["decision"], "block"); self.assertIn("(1/2)", out["reason"]); self.assertIn("NOT verified", out["reason"])
+
+    def test_a_stand_down_notice_costs_one_extra_turn_and_none_on_the_re_stop(self):
+        self.touch("a"); self.wrote("a/f.txt")
+        yaml.safe_dump({"max_blocks": 0, "repos": {"a": {"checks": [{"name": "check-a", "cmd": ["false"]}]}}}, open(f"{self.brain}/gates.yaml", "w"))
+        self.assertTrue(self.stop()["continue"]); self.assertIsNone(self.stop(stop_hook_active=True))
+
+    def test_cli_modes_speak_json_on_stdin_and_stdout(self):
+        self.touch("a"); open(f"{self.work}/a/bad.py", "w").write("def (:\n")
+        run = lambda mode, p: subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "done_gate.py"), mode], input=json.dumps(p), capture_output=True, text=True)
+        r = run("omp-edit", {"session_id": "s", "cwd": self.work, "host_pid": 7, "tool_name": "write", "input": {"path": "a/bad.py"}})
+        self.assertEqual(r.returncode, 0); self.assertIn("lint failed on bad.py", json.loads(r.stdout)["additionalContext"])
+        r = run("omp-stop", {"session_id": "s", "cwd": self.work, "host_pid": 7}); self.assertEqual(r.returncode, 0); self.assertEqual(json.loads(r.stdout)["decision"], "block")
+
+class OmpInstall(unittest.TestCase):
+    def test_installs_a_wrapper_with_the_baked_paths_and_removes_only_that_file(self):
+        import install
+        d = os.path.join(tempfile.mkdtemp(), "extensions"); other = os.path.join(d, "mine.ts")
+        path = install.apply_omp(d, config="rel/gates.yaml", state="/s"); open(other, "w").write("// mine\n")
+        src = open(path).read()
+        self.assertEqual(path, os.path.join(d, "done-gate.ts"))
+        self.assertIn(json.dumps(os.path.join(ROOT, "scripts", "omp_extension.ts")), src); self.assertIn(json.dumps({"script": os.path.join(ROOT, "scripts", "done_gate.py"), "config": os.path.abspath("rel/gates.yaml"), "state": "/s"}), src)
+        install.apply_omp(d, config="rel/gates.yaml", state="/s"); self.assertEqual(open(path).read(), src)      # re-running rewrites the same file
+        install.apply_omp(d, uninstall=True); self.assertFalse(os.path.exists(path)); self.assertTrue(os.path.exists(other))
+        install.apply_omp(d, uninstall=True)                                                                       # removing twice is fine
+
 class Cli(unittest.TestCase):
     """The hook entry point: JSON on stdin, JSON on stdout, exit 0 (2 only for an unknown mode)."""
     def setUp(self):

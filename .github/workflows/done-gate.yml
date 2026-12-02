@@ -20,6 +20,11 @@ jobs:
         run: |
           uv run --no-project --python ${{ matrix.python }} --with pyyaml skills/done-gate/tests/test_done_gate.py
           uv run --no-project --python ${{ matrix.python }} --with pyyaml skills/done-gate/tests/test_detect.py
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.python == '3.13'
+      - name: omp extension (real done_gate.py behind a fake pi; uv puts a pyyaml python3 first on PATH)
+        if: matrix.python == '3.13'
+        run: uv run --no-project --python ${{ matrix.python }} --with pyyaml bun skills/done-gate/tests/omp_extension.test.ts
       - name: planted bugs (every mutant must be caught by the tests)
         if: matrix.python == '3.13'
         run: uv run --no-project --python ${{ matrix.python }} --with pyyaml skills/done-gate/tests/planted_bugs.py

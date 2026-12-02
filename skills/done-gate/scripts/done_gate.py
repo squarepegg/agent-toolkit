@@ -3,13 +3,15 @@
                       with the output tail; the agent keeps working. After `max_blocks` blocks in a session the gate stands down and says so.
   done_gate.py edit   PostToolUse hook (Edit|Write|MultiEdit): run the repo's `lint` command whose glob matches the edited file; non-zero exit
                       feeds the output back to the agent. `{file}` in a cmd is the absolute path.
+  done_gate.py omp-edit / omp-stop   the same two gates for omp (scripts/omp_extension.ts): one JSON event in, JSON out for the extension to map. omp sessions often run
+                      from a directory that is not a repo, so omp-edit records each repo an edit lands in and omp-stop gates every recorded repo plus the cwd.
 Entry keys: checks, lint, ignore (globs excluded from the tree hash: scratch/generated files), mode (enforce|advisory), max_blocks, timeout.
 advisory = run and report, never block. Stops early (loudly) when the same checks fail on an unchanged tree in 3 evaluations in a row.
 The verdict is the exit code, never the agent's prose. Repos without an entry, clean trees and already-proven trees are silent no-ops.
 Config (trusted, outside the repo): $DONE_GATE_CONFIG, else $BRAIN_DIR/gates.yaml, else ~/.config/done-gate/gates.yaml; entries keyed by git-toplevel
 directory name under `repos:`. A repo's own `.done-gate.yaml` (same entry shape, no `repos:`) is used ONLY if the repo name is in the global `trusted:` list,
 because its commands run on every stop. State (per-session pass/block counters): $DONE_GATE_STATE, else $BRAIN_DIR/.cache, else the temp dir."""
-import fnmatch, hashlib, json, os, re, subprocess, sys, tempfile
+import fnmatch, hashlib, json, os, re, subprocess, sys, tempfile, time
 import yaml
 TAIL = 40
 DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 2
@@ -145,11 +147,76 @@ def edit(payload):
         return {"decision": "block", "reason": msg}
     return None
 
+OMP_TOOLS, TOUCHED_KEEP_DAYS = ("edit", "write", "ast_edit"), 7
+HASHLINE_HEADER = re.compile(r"^\[([^\]\n]+?)(?:#[0-9A-Fa-f]{4})?\]\s*$", re.M)
+
+def omp_paths(payload):
+    """Absolute paths an omp edit/write/ast_edit call names: `path`, `paths`, or the [path#TAG] headers of a hashline edit; relative ones against the session cwd."""
+    inp = payload.get("input") or {}
+    if payload.get("tool_name") not in OMP_TOOLS or not isinstance(inp, dict): return []
+    raw = [inp.get("path"), *(inp.get("paths") or []), *HASHLINE_HEADER.findall(inp.get("input") if isinstance(inp.get("input"), str) else "")]
+    cwd = payload.get("cwd") or os.getcwd(); out = []
+    for p in raw:
+        if isinstance(p, str) and p:
+            p = os.path.normpath(os.path.join(cwd, os.path.expanduser(p)))
+            if p not in out: out.append(p)
+    return out
+
+def touched_file(payload):
+    pid = re.sub(r"[^0-9]", "", str(payload.get("host_pid") or "")) or "unknown"
+    return os.path.join(state_dir(), f"touched-{pid}.txt")
+
+def touched_roots(payload):
+    try:
+        with open(touched_file(payload)) as fh: return list(dict.fromkeys(l.strip() for l in fh if l.strip()))
+    except OSError: return []
+
+def record_touched(payload, root):
+    """Remember a repo an omp session edited (per omp process, append-only so concurrent subagents cannot lose each other); drop files of long-dead processes."""
+    if root in touched_roots(payload): return
+    path = touched_file(payload); os.makedirs(state_dir(), exist_ok=True)
+    with open(path, "a") as fh: fh.write(root + "\n")
+    old = time.time() - TOUCHED_KEEP_DAYS * 86400
+    for n in os.listdir(os.path.dirname(path)):
+        f = os.path.join(os.path.dirname(path), n)
+        if n.startswith("touched-") and os.path.getmtime(f) < old: os.remove(f)
+
+def nearest_dir(path):
+    while path and not os.path.isdir(path) and os.path.dirname(path) != path: path = os.path.dirname(path)
+    return path if os.path.isdir(path) else None
+
+def omp_edit(payload):
+    """tool_result of an omp edit/write: record the repo, lint each edited file. -> {"additionalContext": text} or None."""
+    msgs = []
+    for f in omp_paths(payload):
+        d = nearest_dir(os.path.dirname(f)); root = toplevel(d) if d else None
+        if not root: continue
+        record_touched(payload, root)
+        out = edit({"cwd": root, "tool_input": {"file_path": f}})
+        if out: msgs.append(out.get("reason") or out["hookSpecificOutput"]["additionalContext"])
+    return {"additionalContext": "\n\n".join(msgs)} if msgs else None
+
+def omp_stop(payload):
+    """session_stop of an omp main session: gate the cwd's repo and every repo edited in this omp process, each with its own counters.
+    -> {"decision": "block", "reason"} | {"continue": true, "additionalContext"} (stand-down notice: one extra turn to report it, none on a re-stop) | None."""
+    roots = []
+    for d in [payload.get("cwd")] + touched_roots(payload):
+        r = toplevel(d)
+        if r and r not in roots: roots.append(r)
+    blocks, notes = [], []
+    for r in roots:
+        out = stop({"session_id": f"{payload.get('session_id') or ''}-{hashlib.sha1(r.encode()).hexdigest()[:8]}", "cwd": r})
+        if not out: continue
+        (blocks if out.get("decision") == "block" else notes).append(out.get("reason") or out["systemMessage"])
+    if blocks: return {"decision": "block", "reason": "\n\n".join(blocks + notes)}
+    if notes and not payload.get("stop_hook_active"): return {"continue": True, "additionalContext": "\n\n".join(notes)}
+    return None
+
 def main(argv):
     mode = argv[0] if argv else ""
     try: payload = json.load(sys.stdin)
     except Exception: payload = {}
-    fn = {"stop": stop, "edit": edit}.get(mode)
+    fn = {"stop": stop, "edit": edit, "omp-stop": omp_stop, "omp-edit": omp_edit}.get(mode)
     if not fn: print(__doc__); return 2
     out = fn(payload)
     if out: print(json.dumps(out))
