@@ -278,13 +278,23 @@ class Omp(unittest.TestCase):
         self.touch("a"); self.wrote("a/f.txt")
         self.assertIn("(1/2)", self.stop()["reason"]); self.assertIn("(2/2)", self.stop()["reason"])
         out = self.stop(); self.assertTrue(out["continue"]); self.assertIn("NOT verified", out["additionalContext"]); self.assertNotIn("decision", out)
-        self.touch("b"); self.wrote("b/f.txt")                                               # b has its own budget; a stays stood down and is reported alongside
-        out = self.stop(); self.assertEqual(out["decision"], "block"); self.assertIn("(1/2)", out["reason"]); self.assertIn("NOT verified", out["reason"])
+        self.touch("b"); self.wrote("b/f.txt")                                               # b has its own budget; a stays stood down (already announced for its tree)
+        out = self.stop(); self.assertEqual(out["decision"], "block"); self.assertIn("(1/2)", out["reason"]); self.assertNotIn("NOT verified", out["reason"])   # a was announced already for its unchanged tree
+        self.touch("a", "9"); self.touch("b", "9")                                           # a's tree changed and still fails: its new notice rides along with b's block
+        out = self.stop(); self.assertEqual(out["decision"], "block"); self.assertIn("(2/2)", out["reason"]); self.assertIn("NOT verified", out["reason"])
 
-    def test_a_stand_down_notice_costs_one_extra_turn_and_none_on_the_re_stop(self):
+    def test_a_stand_down_notice_costs_one_extra_turn_per_failing_tree_and_the_host_flag_does_not_matter(self):
         self.touch("a"); self.wrote("a/f.txt")
         yaml.safe_dump({"max_blocks": 0, "repos": {"a": {"checks": [{"name": "check-a", "cmd": ["false"]}]}}}, open(f"{self.brain}/gates.yaml", "w"))
-        self.assertTrue(self.stop()["continue"]); self.assertIsNone(self.stop(stop_hook_active=True))
+        self.assertTrue(self.stop()["continue"])                                             # announced
+        self.assertIsNone(self.stop()); self.assertIsNone(self.stop())                       # re-stops stay silent although the notice text changes (limit, then no-progress)
+        self.touch("a", "3"); self.assertTrue(self.stop()["continue"])                       # the tree changed and still fails: announced again
+        self.touch("a", "4"); self.assertTrue(self.stop(stop_hook_active=True)["continue"])  # hosts set the flag after a block too; it must not hide the notice
+
+    def test_advisory_notice_is_also_announced_once(self):
+        self.touch("a"); self.wrote("a/f.txt")
+        yaml.safe_dump({"repos": {"a": {"mode": "advisory", "checks": [{"name": "check-a", "cmd": ["false"]}]}}}, open(f"{self.brain}/gates.yaml", "w"))
+        out = self.stop(); self.assertIn("advisory", out["additionalContext"]); self.assertIsNone(self.stop())
 
     def test_cli_modes_speak_json_on_stdin_and_stdout(self):
         self.touch("a"); open(f"{self.work}/a/bad.py", "w").write("def (:\n")
@@ -293,17 +303,25 @@ class Omp(unittest.TestCase):
         self.assertEqual(r.returncode, 0); self.assertIn("lint failed on bad.py", json.loads(r.stdout)["additionalContext"])
         r = run("omp-stop", {"session_id": "s", "cwd": self.work, "host_pid": 7}); self.assertEqual(r.returncode, 0); self.assertEqual(json.loads(r.stdout)["decision"], "block")
 
-class OmpInstall(unittest.TestCase):
-    def test_installs_a_wrapper_with_the_baked_paths_and_removes_only_that_file(self):
+class ExtensionInstall(unittest.TestCase):
+    def test_installs_a_wrapper_per_harness_with_the_baked_paths_and_removes_only_that_file(self):
         import install
-        d = os.path.join(tempfile.mkdtemp(), "extensions"); other = os.path.join(d, "mine.ts")
-        path = install.apply_omp(d, config="rel/gates.yaml", state="/s"); open(other, "w").write("// mine\n")
-        src = open(path).read()
-        self.assertEqual(path, os.path.join(d, "done-gate.ts"))
-        self.assertIn(json.dumps(os.path.join(ROOT, "scripts", "omp_extension.ts")), src); self.assertIn(json.dumps({"script": os.path.join(ROOT, "scripts", "done_gate.py"), "config": os.path.abspath("rel/gates.yaml"), "state": "/s"}), src)
-        install.apply_omp(d, config="rel/gates.yaml", state="/s"); self.assertEqual(open(path).read(), src)      # re-running rewrites the same file
-        install.apply_omp(d, uninstall=True); self.assertFalse(os.path.exists(path)); self.assertTrue(os.path.exists(other))
-        install.apply_omp(d, uninstall=True)                                                                       # removing twice is fine
+        for harness, module, types in (("omp", "omp_extension.ts", "@oh-my-pi/pi-coding-agent"), ("pi", "pi_extension.ts", "@earendil-works/pi-coding-agent")):
+            d = os.path.join(tempfile.mkdtemp(), "extensions"); other = os.path.join(d, "mine.ts")
+            path = install.apply_extension(harness, d, config="rel/gates.yaml", state="/s"); open(other, "w").write("// mine\n")
+            src = open(path).read()
+            self.assertEqual(path, os.path.join(d, "done-gate.ts"))
+            self.assertIn(json.dumps(os.path.join(ROOT, "scripts", module)), src); self.assertIn(f'from "{types}"', src)         # the harness's own adapter and type package
+            self.assertIn(json.dumps({"script": os.path.join(ROOT, "scripts", "done_gate.py"), "config": os.path.abspath("rel/gates.yaml"), "state": "/s"}), src)
+            install.apply_extension(harness, d, config="rel/gates.yaml", state="/s"); self.assertEqual(open(path).read(), src)  # re-running rewrites the same file
+            install.apply_extension(harness, d, uninstall=True); self.assertFalse(os.path.exists(path)); self.assertTrue(os.path.exists(other))
+            install.apply_extension(harness, d, uninstall=True)                                                                 # removing twice is fine
+
+    def test_cli_installs_into_the_given_dir_and_rejects_an_unknown_harness(self):
+        d = os.path.join(tempfile.mkdtemp(), "ext"); script = os.path.join(ROOT, "scripts", "install.py")
+        r = subprocess.run([sys.executable, script, "--harness", "pi", "--extensions-dir", d], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0); self.assertTrue(os.path.exists(f"{d}/done-gate.ts")); self.assertIn("restart pi", r.stdout)
+        r = subprocess.run([sys.executable, script, "--harness", "emacs", "--extensions-dir", d], capture_output=True, text=True); self.assertNotEqual(r.returncode, 0)
 
 class Cli(unittest.TestCase):
     """The hook entry point: JSON on stdin, JSON on stdout, exit 0 (2 only for an unknown mode)."""

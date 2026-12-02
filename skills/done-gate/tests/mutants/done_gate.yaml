@@ -263,14 +263,23 @@ mutants:
   old: '        if not root: continue'
   new: '        if False: continue'
 - id: omp-repos-share-one-counter
-  old: 'stop({"session_id": f"{payload.get(''session_id'') or ''''}-{hashlib.sha1(r.encode()).hexdigest()[:8]}", "cwd": r})'
-  new: 'stop({"session_id": payload.get(''session_id''), "cwd": r})'
+  old: 'sid = f"{payload.get(''session_id'') or ''''}-{hashlib.sha1(r.encode()).hexdigest()[:8]}"'
+  new: 'sid = payload.get(''session_id'') or '''''
 - id: omp-stand-down-hides-blocks
   old: '    if blocks: return {"decision": "block", "reason": "\n\n".join(blocks + notes)}'
   new: '    if blocks: return {"decision": "block", "reason": "\n\n".join(blocks)}'
 - id: omp-stand-down-notice-repeats
-  old: 'if notes and not payload.get("stop_hook_active"): return'
-  new: 'if notes: return'
+  old: 'if st.get("noted") == key: return False'
+  new: 'if False: return False'
+- id: omp-stand-down-notice-ignores-the-tree
+  old: 'key = str(fingerprint(root, (entry or {}).get("ignore", cfg.get("ignore"))))'
+  new: 'key = "same"'
+- id: omp-stand-down-notice-never-remembered
+  old: 'st["noted"] = key; save_state(path, st); return True'
+  new: 'return True'
+- id: omp-stand-down-notice-needs-the-host-flag
+  old: 'elif first_notice(r, sid): notes.append(out["systemMessage"])'
+  new: 'elif first_notice(r, sid) and not payload.get("stop_hook_active"): notes.append(out["systemMessage"])'
 - id: omp-stop-mode-unregistered
   old: '"omp-stop": omp_stop, '
   new: ''

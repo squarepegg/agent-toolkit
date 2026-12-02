@@ -75,11 +75,12 @@
   },
   {
    "id": "omp-edited-repos",
-   "quote": "the stop gate covers the cwd's repo and every repo this omp process changed with the edit/write tools",
+   "quote": "the stop gate covers the cwd's repo and every repo this process changed with the edit/write tools",
    "kind": "tool",
    "by": [
     "skills/done-gate/tests/test_done_gate.py",
-    "skills/done-gate/tests/omp_extension.test.ts"
+    "skills/done-gate/tests/omp_extension.test.ts",
+    "skills/done-gate/tests/pi_extension.test.ts"
    ]
   },
   {
@@ -87,15 +88,34 @@
    "quote": "A gate that cannot run (python3 or pyyaml missing, crash, timeout) is reported as NOT verified, never as a pass.",
    "kind": "tool",
    "by": [
-    "skills/done-gate/tests/omp_extension.test.ts"
+    "skills/done-gate/tests/omp_extension.test.ts",
+    "skills/done-gate/tests/pi_extension.test.ts"
    ]
   },
   {
-   "id": "omp-install",
-   "quote": "writes `done-gate.ts` into `~/.omp/agent/extensions`",
+   "id": "extension-install",
+   "quote": "writes `done-gate.ts` into `~/.omp/agent/extensions` or `~/.pi/agent/extensions`",
    "kind": "tool",
    "by": [
     "skills/done-gate/tests/test_done_gate.py"
+   ]
+  },
+  {
+   "id": "extension-events",
+   "quote": "It maps omp's `session_stop` or Pi's `agent_before_settle`, plus `tool_result` after edit/write, onto the same gate.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/omp_extension.test.ts",
+    "skills/done-gate/tests/pi_extension.test.ts"
+   ]
+  },
+  {
+   "id": "notice-once-per-tree",
+   "quote": "A stand-down notice is announced once per failing tree.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py",
+    "skills/done-gate/tests/pi_extension.test.ts"
    ]
   },
   {
