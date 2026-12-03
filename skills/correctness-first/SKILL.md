@@ -1,6 +1,6 @@
 ---
 name: correctness-first-design
-description: Use before building or testing a new service, feature or stateful/distributed component (identity graphs, event pipelines, queues, caches, workflow engines, multi-tenant APIs), when writing a spec or design doc, or when asked "how do we test this", "how will we know it works", "is it correct", "load/chaos test".
+description: Use before building or testing a new service, feature or stateful/distributed component (identity graphs, event pipelines, queues, caches, workflow engines, multi-tenant APIs), when writing a spec or design doc, or when asked "how do we test this", "how will we know it works", "is it correct", "load/chaos test", or "how do we eval this model/prompt" (LLM features).
 ---
 
 # Correctness-first design
@@ -56,3 +56,10 @@ If correctness lives in the infrastructure rather than in your code, use a real-
   - the gray-failure signals
 
 If an invariant has no check and no prod signal, it is unverified. Say so.
+
+## 5. LLM / AI features (non-deterministic outputs)
+Invariants don't cover "is the output good". Use error-analysis-first evals (Hamel Husain, hamel.dev/blog/posts/evals-faq):
+1. **Error analysis before metrics.** Take ~100 real or sampled traces; a domain expert notes what went wrong, then groups the notes into failure modes. Evals come from those modes.
+2. **Binary pass/fail per failure mode**, not 1-5 scores. No off-the-shelf metrics (ROUGE, "helpfulness").
+3. **Fix before you automate.** Build an evaluator only for modes that persist after a prompt/spec fix.
+4. **Validate any LLM judge against human labels** (held-out set, TPR and TNR) before trusting it.
