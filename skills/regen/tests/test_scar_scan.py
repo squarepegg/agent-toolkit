@@ -14,21 +14,21 @@ import _fixtures as fx  # noqa: E402
 sys.path.insert(0, str(fx.SHARED))
 import scar_scan  # noqa: E402
 
-CLIENT = "src/main/kotlin/com/acme/offers/VendorClient.kt"
+CLIENT = "src/main/kotlin/com/acme/invoices/GatewayClient.kt"
 
-V1 = """package com.acme.offers
+V1 = """package com.acme.invoices
 
-class VendorClient {
+class GatewayClient {
     fun send(payload: String): String {
         return payload
     }
 }
 """
 
-V2 = """package com.acme.offers
+V2 = """package com.acme.invoices
 
-class VendorClient {
-    // Retry three times: the vendor dropped connections during the outage (INC-1234).
+class GatewayClient {
+    // Retry three times: the gateway dropped connections during the outage (INC-1234).
     val maxAttempts = 3
 
     fun send(payload: String): String {
@@ -38,10 +38,10 @@ class VendorClient {
 """
 
 # a later, unrelated commit touches a different line (adds a broad catch)
-V3 = """package com.acme.offers
+V3 = """package com.acme.invoices
 
-class VendorClient {
-    // Retry three times: the vendor dropped connections during the outage (INC-1234).
+class GatewayClient {
+    // Retry three times: the gateway dropped connections during the outage (INC-1234).
     val maxAttempts = 3
 
     fun send(payload: String): String {
@@ -141,14 +141,14 @@ class PatternScan(unittest.TestCase):
         got = self.cats("src/Main.kt", """package a
 const val CONNECT_TIMEOUT_MS = 2500
 try { run() } catch (e: Exception) { log(e) }
-if (status == "LEGACY_VENDOR") skip()
+if (status == "LEGACY_GATEWAY") skip()
 val maxRetries = 5
 @Suppress("UNCHECKED_CAST")
 """)
         self.assertIn("timing", got["const val CONNECT_TIMEOUT_MS = 2500"])
         self.assertIn("constant", got["const val CONNECT_TIMEOUT_MS = 2500"])
         self.assertIn("broad-catch", got["try { run() } catch (e: Exception) { log(e) }"])
-        self.assertIn("special-case", got['if (status == "LEGACY_VENDOR") skip()'])
+        self.assertIn("special-case", got['if (status == "LEGACY_GATEWAY") skip()'])
         self.assertIn("retry", got["val maxRetries = 5"])
         self.assertIn("suppression", got['@Suppress("UNCHECKED_CAST")'])
 
@@ -156,8 +156,8 @@ val maxRetries = 5
         self.assertEqual(self.cats("src/Plain.kt", "package a\nfun add(a: Int, b: Int) = a + b\n"), {})
 
     def test_comment_marker_only_kept_above_code(self):
-        got = self.cats("src/M.py", "# workaround for vendor bug\nvalue = compute()\n\n# hack: trailing\n")
-        self.assertEqual(list(got), ["# workaround for vendor bug"])
+        got = self.cats("src/M.py", "# workaround for gateway bug\nvalue = compute()\n\n# hack: trailing\n")
+        self.assertEqual(list(got), ["# workaround for gateway bug"])
 
     def test_config_files_scanned(self):
         got = self.cats("src/main/resources/application.yml", "client:\n  read-timeout: 30\n  name: x\n")
@@ -180,12 +180,12 @@ class EndToEnd(unittest.TestCase):
     def setUpClass(cls):
         cls.repo = fx.init_repo()
         fx.commit(cls.repo, "Initial client", {CLIENT: V1})
-        fx.commit(cls.repo, "Retry vendor calls after outage INC-1234 (#42)\n\n"
-                            "Vendor dropped connections during the outage.", {CLIENT: V2})
+        fx.commit(cls.repo, "Retry gateway calls after outage INC-1234 (#42)\n\n"
+                            "Gateway dropped connections during the outage.", {CLIENT: V2})
         fx.commit(cls.repo, "Swallow errors in send", {CLIENT: V3})
         fx.commit(cls.repo, "Cover retries", {
-            "src/test/kotlin/com/acme/offers/VendorClientRetryTest.kt":
-                "package com.acme.offers\n\nclass VendorClientRetryTest { fun t() { VendorClient().maxAttempts } }\n"})
+            "src/test/kotlin/com/acme/invoices/GatewayClientRetryTest.kt":
+                "package com.acme.invoices\n\nclass GatewayClientRetryTest { fun t() { GatewayClient().maxAttempts } }\n"})
         cls.proc, cls.data = scan_json(cls.repo)
 
     @classmethod
@@ -205,9 +205,9 @@ class EndToEnd(unittest.TestCase):
         c = self.by_code("maxAttempts")
         self.assertIn("retry", c["categories"])
         self.assertEqual(c["nearby_comment"],
-                         "Retry three times: the vendor dropped connections during the outage (INC-1234).")
+                         "Retry three times: the gateway dropped connections during the outage (INC-1234).")
         o = c["origin"]
-        self.assertEqual(o["subject"], "Retry vendor calls after outage INC-1234 (#42)")
+        self.assertEqual(o["subject"], "Retry gateway calls after outage INC-1234 (#42)")
         self.assertEqual(o["pr"], "42")
         self.assertIn("INC-1234", o["incident_refs"])
         self.assertIn("outage", o["incident_refs"])
@@ -216,7 +216,7 @@ class EndToEnd(unittest.TestCase):
     def test_origin_is_not_last_touch_when_later_commit_edits_neighbours(self):
         # the catch commit changed other lines; maxAttempts must still point at the retry commit
         c = self.by_code("maxAttempts")
-        self.assertEqual(c["origin"]["subject"].split(" (")[0], "Retry vendor calls after outage INC-1234")
+        self.assertEqual(c["origin"]["subject"].split(" (")[0], "Retry gateway calls after outage INC-1234")
 
     def test_broad_catch_traced_to_later_commit(self):
         c = self.by_code("catch (e: Exception)")
@@ -227,14 +227,14 @@ class EndToEnd(unittest.TestCase):
 
     def test_tests_mentioning(self):
         c = self.by_code("maxAttempts")
-        self.assertEqual(c["tests_mentioning"], ["src/test/kotlin/com/acme/offers/VendorClientRetryTest.kt"])
+        self.assertEqual(c["tests_mentioning"], ["src/test/kotlin/com/acme/invoices/GatewayClientRetryTest.kt"])
 
     def test_markdown_report(self):
         p = fx.run([fx.PY, fx.SHARED / "scar_scan.py", self.repo, "--pr", "off"])
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(p.stdout.startswith("# scar_scan: "))
         self.assertIn("val maxAttempts = 3", p.stdout)
-        self.assertIn("Retry vendor calls after outage INC-1234 (#42)", p.stdout)
+        self.assertIn("Retry gateway calls after outage INC-1234 (#42)", p.stdout)
         self.assertIn("#42", p.stdout)
         self.assertIn("INC-1234", p.stdout)
 
@@ -262,9 +262,9 @@ class MovedCode(unittest.TestCase):
     def test_move_traced_through_file_creation(self):
         repo = fx.init_repo()
         self.addCleanup(lambda: __import__("shutil").rmtree(repo, ignore_errors=True))
-        line = '    val pageFetchBackoffMillis = 750 // keep: vendor rate limits at 800ms'
+        line = '    val pageFetchBackoffMillis = 750 // keep: gateway rate limits at 800ms'
         fx.commit(repo, "Add paging", {"src/Big.kt": f"class Big {{\n{line}\n}}\n"})
-        fx.commit(repo, "Backoff for vendor 429s after incident INC-77 (#5)",
+        fx.commit(repo, "Backoff for gateway 429s after incident INC-77 (#5)",
                   {"src/Big.kt": f"class Big {{\n{line}\n    val other = 1\n}}\n"})
         # the new file is mostly new content so `git log --follow` cannot see through the extraction
         filler = "".join(f"    fun f{i}() = {i * 7919}\n" for i in range(30))

@@ -15,7 +15,7 @@ Then fetch each failure's log (`gh run view <id> --log-failed`) and classify it:
 | Every run on one branch fails, other branches pass | that branch is broken | not a CI problem |
 | `initializationError` or setup-only failures | the environment never came up | read the cause chain (§2) |
 
-In the Offers run, 13 of 76 failures looked flaky. 8 were one cause: a sibling repo (Vendor)
+In the example run, 13 of 76 failures looked flaky. 8 were one cause: a sibling repo (Gateway)
 built from `main` dropped a column the test seed wrote. The failures came in bursts, not reruns.
 
 ## 2. Make failures say what broke

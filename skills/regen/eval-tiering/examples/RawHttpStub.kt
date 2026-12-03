@@ -1,4 +1,4 @@
-package com.example.offers.api.clients
+package com.example.payments.api.clients
 
 // Test support for the wire contract tests (from eval-tiering, 2026-10-14).
 // A raw-socket HTTP/1.1 stub that can do what an embedded server cannot: drop a
@@ -26,7 +26,7 @@ sealed interface StubAction {
     /** Read the request, then wait [millis] before answering 200 with [body]. */
     data class Stall(
         val millis: Long,
-        val body: String = "{\"entries\":[]}",
+        val body: String = "{\"charges\":[]}",
     ) : StubAction
 
     data class Respond(
@@ -54,7 +54,7 @@ class RawHttpStub(
     val baseUrl: String get() = "http://localhost:${server.localPort}"
 
     /** Action used once the script is exhausted. */
-    var fallback: StubAction = StubAction.Respond(200, "{\"entries\":[]}")
+    var fallback: StubAction = StubAction.Respond(200, "{\"charges\":[]}")
 
     init {
         thread(isDaemon = true, name = "raw-http-stub") {

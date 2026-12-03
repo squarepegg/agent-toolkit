@@ -14,25 +14,25 @@ import _fixtures as fx  # noqa: E402
 ET = fx.REGEN / "eval-tiering"
 SCRIPT = ET / "scripts" / "list_tests.py"
 
-M = "src/main/kotlin/com/acme/offers/"
-T = "src/test/kotlin/com/acme/offers/"
+M = "src/main/kotlin/com/acme/invoices/"
+T = "src/test/kotlin/com/acme/invoices/"
 
-HEAD = "package com.acme.offers\n\nimport io.kotest.core.spec.style.FunSpec\n\n"
+HEAD = "package com.acme.invoices\n\nimport io.kotest.core.spec.style.FunSpec\n\n"
 
 FILES = {
-    M + "Cooldown.kt": (
-        "package com.acme.offers\n\ninternal fun computeCooldownWindow(x: Int) = x\n\n"
-        'class Sender(val meter: Meter) { fun go() { meter.counter("offers.sent").increment() } }\n'),
+    M + "Dunning.kt": (
+        "package com.acme.invoices\n\ninternal fun computeDunningWindow(x: Int) = x\n\n"
+        'class Sender(val meter: Meter) { fun go() { meter.counter("invoices.sent").increment() } }\n'),
     T + "WireContractTest.kt": HEAD + (
         "class WireContractTest : FunSpec({\n"
-        '    test("sends the vendor wire format") {\n'
+        '    test("sends the gateway wire format") {\n'
         "        val server = MockWebServer()\n"
         '        val body = javaClass.getResource("/golden/request.json")\n'
         "    }\n"
         '    test("rejects malformed payloads") { }\n'
         "})\n"),
     T + "ServiceMockTest.kt": (
-        "package com.acme.offers\n\nimport io.kotest.core.spec.style.StringSpec\nimport io.mockk.mockk\n\n"
+        "package com.acme.invoices\n\nimport io.kotest.core.spec.style.StringSpec\nimport io.mockk.mockk\n\n"
         "class ServiceMockTest : StringSpec({\n"
         '    "calls the repository once" {\n'
         "        val repo = mockk<Repo>()\n"
@@ -43,8 +43,8 @@ FILES = {
     T + "MixedTest.kt": HEAD + 'class MixedTest : FunSpec({\n    test("wire call") { MockWebServer(); mockk<X>() }\n})\n',
     T + "PropertyTest.kt": HEAD + 'class PropertyTest : FunSpec({\n    test("window is monotonic") { checkAll(Arb.int()) { } }\n})\n',
     T + "PlainTest.kt": HEAD + 'class PlainTest : FunSpec({\n    test("adds numbers") { }\n})\n',
-    T + "InternalTest.kt": HEAD + 'class InternalTest : FunSpec({\n    test("window math") { computeCooldownWindow(3) }\n})\n',
-    T + "AppTest.kt": ("package com.acme.offers\n\nimport io.kotest.core.spec.style.FunSpec\n\n"
+    T + "InternalTest.kt": HEAD + 'class InternalTest : FunSpec({\n    test("window math") { computeDunningWindow(3) }\n})\n',
+    T + "AppTest.kt": ("package com.acme.invoices\n\nimport io.kotest.core.spec.style.FunSpec\n\n"
                        '@MicronautTest\nclass AppTest : FunSpec({ test("boots the app") { } })\n'),
     T + "CommentOnlyTest.kt": HEAD + ('// mocks and contract talk: mockk verify(...) schema pact\n'
                                       'class CommentOnlyTest : FunSpec({ test("only prose mentions") { } })\n'),
@@ -114,7 +114,7 @@ class Classification(unittest.TestCase):
     def test_framework_and_cases(self):
         self.assertEqual(self.files["WireContractTest.kt"]["framework"], "kotest")
         self.assertEqual(self.files["WireContractTest.kt"]["cases"],
-                         ["sends the vendor wire format", "rejects malformed payloads"])
+                         ["sends the gateway wire format", "rejects malformed payloads"])
         self.assertEqual(self.files["ServiceMockTest.kt"]["cases"], ["calls the repository once"])
 
     def test_app_context_flag(self):
@@ -131,7 +131,7 @@ class Classification(unittest.TestCase):
             ("monitor/slo (terraform)", "infra/mon.tf"),  # infra/other.tf has no monitor/SLO: excluded
             ("k6", "k6/load.js"),
             ("datadog-entity", "ops/entity.datadog.yaml")})
-        self.assertEqual(self.data["metrics_emitted"], ["offers.sent"])
+        self.assertEqual(self.data["metrics_emitted"], ["invoices.sent"])
 
     def test_for_main_path_keeps_only_tests_importing_its_package(self):
         _, data = list_tests(self.repo, self.repo / "src", "--for", self.repo / M.rstrip("/"))
@@ -146,7 +146,7 @@ class Classification(unittest.TestCase):
         self.assertIn("9 test files, 10 cases", p.stdout)
         self.assertIn("| ServiceMockTest.kt | kotest | 1 | ephemeral | invalidated |", p.stdout)
         self.assertIn("- datadog-entity: ops/entity.datadog.yaml", p.stdout)
-        self.assertIn("- offers.sent", p.stdout)
+        self.assertIn("- invoices.sent", p.stdout)
 
     def test_pytest_files_are_classified_too(self):
         _, data = list_tests(self.repo, self.repo / "tests")
@@ -162,8 +162,8 @@ class ShippedExamples(unittest.TestCase):
         fx.commit(repo, "examples", files)
         _, data = list_tests(repo, repo / "src" / "test")
         by = {Path(f["file"]).name: f for f in data["test_files"]}
-        self.assertEqual(by["VendorWireContractTest.kt"]["suggested_tier"], "durable")
-        self.assertEqual(by["VendorWireContractTest.kt"]["framework"], "junit5")
+        self.assertEqual(by["GatewayWireContractTest.kt"]["suggested_tier"], "durable")
+        self.assertEqual(by["GatewayWireContractTest.kt"]["framework"], "junit5")
 
 
 class Errors(unittest.TestCase):

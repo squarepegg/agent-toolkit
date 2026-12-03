@@ -1,4 +1,4 @@
-package com.example.offers.api.controllers
+package com.example.payments.api.controllers
 
 // TEST SCAFFOLDING: dependency-free health endpoint (the rule in ArchitectureConstraintsTest).
 class HealthController {

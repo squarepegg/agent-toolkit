@@ -1,13 +1,13 @@
-package com.example.offers.api.architecture
+package com.example.payments.api.architecture
 
 // Fitness functions (from architecture-constraints, 2026-10-14). Each carries a provenance header;
 // check_provenance.py (regen-skill) validates the headers.
 // Checks the *shipped defaults* declared in application.yml: the literal value, or D in
 // ${VAR:D}. The file is read directly, never resolved, so env vars set on the test machine
-// (e.g. VENDOR_MAX_CONNECTION_RETRIES) cannot mask or fake a default. Deploy-time overrides
+// (e.g. GATEWAY_MAX_CONNECTION_RETRIES) cannot mask or fake a default. Deploy-time overrides
 // are out of scope here.
 
-import com.example.offers.api.config.VendorConfig
+import com.example.payments.api.config.GatewayConfig
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.longs.shouldBeLessThanOrEqual
@@ -31,39 +31,39 @@ class ConfigConstraintsTest {
 
     /**
      * @fitness
-     * Rule: The Vendor connection-pool idle timeout is positive and below 60 s.
+     * Rule: The Gateway connection-pool idle timeout is positive and below 60 s.
      * Reason: Micronaut's default 0 never evicts, so stale pooled connections hit LB-reaped sockets.
      *   30 s sits below the common 60 s ALB idle default.
      * Set by: the platform team, 2026-06-11
      * Source: production incident; audit 2026-10-14 #3
      * Revisit when: the real ALB idle timeout is measured (the incident review: "30s is an inference, not a
      *   measured LB value"). Then tighten the bound to that value.
-     * Regeneration test: yes — 0 or above the LB idle timeout brings back sporadic fail-opens.
+     * Regeneration test: yes — 0 or above the LB idle timeout brings back sporadic failed charges.
      */
     @Test
-    fun `vendor pool idle timeout is positive and below the LB idle timeout`() {
-        prop("offers.vendor.pool-idle-timeout-ms") shouldBeInRange 1L..59_999L
+    fun `gateway pool idle timeout is positive and below the LB idle timeout`() {
+        prop("payments.gateway.pool-idle-timeout-ms") shouldBeInRange 1L..59_999L
     }
 
     /**
      * @fitness
-     * Rule: The Vendor hot-path timeout is at most 200 ms, and at most one connection retry is configured.
-     * Reason: decision SLO is p99 < 200 ms server-side. A read timeout is never retried; a reset is
+     * Rule: The Gateway hot-path timeout is at most 200 ms, and at most one connection retry is configured.
+     * Reason: authorisation SLO is p99 < 200 ms server-side. A read timeout is never retried; a reset is
      *   retried at most once, because two retries cannot fit the budget.
      * Set by: the platform team
-     * Source: service-slo.yaml:8 (SLO); VendorConfig.kt KDoc; incident review; audit 2026-10-14 #4, #5
+     * Source: service-slo.yaml:8 (SLO); GatewayConfig.kt KDoc; incident review; audit 2026-10-14 #4, #5
      * Revisit when: the SLO changes, or p99 split by retried/not-retried shows headroom (audit tension 1).
      * Regeneration test: yes — raising either value silently trades the SLO for availability.
      */
     @Test
-    fun `vendor hot path stays inside the decision latency budget`() {
-        prop("offers.vendor.timeout-ms") shouldBeLessThanOrEqual 200L
-        prop("offers.vendor.max-connection-retries").toInt() shouldBeInRange 0..1
+    fun `gateway hot path stays inside the authorisation latency budget`() {
+        prop("payments.gateway.timeout-ms") shouldBeLessThanOrEqual 200L
+        prop("payments.gateway.max-connection-retries").toInt() shouldBeInRange 0..1
     }
 
     /**
      * @fitness
-     * Rule: VendorConfig's code defaults equal the application.yml defaults.
+     * Rule: GatewayConfig's code defaults equal the application.yml defaults.
      * Reason: both define 200 / 30000 / 1; YAML wins at runtime, so an edit to one is silently ignored.
      *   Guards against drift until one source is removed (compaction-pass 2026-10-14 #1).
      * Set by: architecture-constraints proposal, pending the platform team agreement
@@ -72,10 +72,10 @@ class ConfigConstraintsTest {
      * Regeneration test: yes — a regenerated config class with new defaults would look effective and not be.
      */
     @Test
-    fun `vendor config defaults have a single effective value`() {
-        val code = VendorConfig()
-        prop("offers.vendor.timeout-ms") shouldBe code.timeoutMs
-        prop("offers.vendor.pool-idle-timeout-ms") shouldBe code.poolIdleTimeoutMs
-        prop("offers.vendor.max-connection-retries") shouldBe code.maxConnectionRetries.toLong()
+    fun `gateway config defaults have a single effective value`() {
+        val code = GatewayConfig()
+        prop("payments.gateway.timeout-ms") shouldBe code.timeoutMs
+        prop("payments.gateway.pool-idle-timeout-ms") shouldBe code.poolIdleTimeoutMs
+        prop("payments.gateway.max-connection-retries") shouldBe code.maxConnectionRetries.toLong()
     }
 }

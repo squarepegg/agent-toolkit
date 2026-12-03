@@ -17,8 +17,8 @@ sys.path.insert(0, str(AC / "scripts"))
 import check_provenance as cp  # noqa: E402
 
 FIELDS = {
-    "Rule": "only the writer module touches cooldown state.",
-    "Reason": "cooldown state has one logical writer; a second would race the read-modify-write.\n"
+    "Rule": "only the writer module touches dunning state.",
+    "Reason": "dunning state has one logical writer; a second would race the read-modify-write.\n"
               "     *   It also corrupts window counters.",
     "Set by": "platform team, 2026-05-21",
     "Source": "ADR 0004",
@@ -40,7 +40,7 @@ def line_of(src, needle):
     """1-based line number of the first line containing needle"""
     return next(i + 1 for i, ln in enumerate(src.splitlines()) if needle in ln)
 
-RULE = """    private val onlyWriterWritesCooldown: ArchRule =
+RULE = """    private val onlyWriterWritesDunning: ArchRule =
         noClasses().that().resideOutsideOfPackages("a..").should().dependOnClassesThat().haveFullyQualifiedName("b.C")
 """
 
@@ -55,7 +55,7 @@ class Parse(unittest.TestCase):
     def test_parse_doc_collects_fields_and_continuations(self):
         fields = cp.parse_doc(HEADER)
         self.assertEqual(set(fields), set(cp.FIELDS))
-        self.assertEqual(fields["Rule"], "only the writer module touches cooldown state.")
+        self.assertEqual(fields["Rule"], "only the writer module touches dunning state.")
         self.assertTrue(fields["Reason"].endswith("It also corrupts window counters."))
         self.assertEqual(fields["Set by"], "platform team, 2026-05-21")
 
@@ -82,8 +82,8 @@ class Statuses(unittest.TestCase):
         src = kt(HEADER + RULE)
         (r,) = self.rules(src)
         self.assertEqual((r["rule"], r["status"], r["missing"], r["disabled"]),
-                         ("onlyWriterWritesCooldown", "ok", [], False))
-        self.assertEqual(r["line"], line_of(src, "onlyWriterWritesCooldown"))  # the declaration, not the doc's */
+                         ("onlyWriterWritesDunning", "ok", [], False))
+        self.assertEqual(r["line"], line_of(src, "onlyWriterWritesDunning"))  # the declaration, not the doc's */
 
     def test_missing_header_is_enforced_without_reason(self):
         (r,) = self.rules(kt(RULE))
@@ -116,7 +116,7 @@ class Statuses(unittest.TestCase):
         self.assertTrue(r["disabled"])
 
     def test_disabled_does_not_leak_from_neighbouring_rule(self):
-        second = RULE.replace("onlyWriterWritesCooldown", "second")
+        second = RULE.replace("onlyWriterWritesDunning", "second")
         text = kt('    @Disabled("other")\n    fun unrelated() {}\n\n' + HEADER + RULE + "\n" + second)
         r1, r2 = self.rules(text)
         self.assertEqual((r1["status"], r1["disabled"]), ("ok", False))
@@ -124,24 +124,24 @@ class Statuses(unittest.TestCase):
         self.assertFalse(r2["disabled"])
 
     def test_two_rules_reported_separately(self):
-        second = header(Source="unknown") + RULE.replace("onlyWriterWritesCooldown", "second")
+        second = header(Source="unknown") + RULE.replace("onlyWriterWritesDunning", "second")
         rs = self.rules(kt(HEADER + RULE + "\n" + second))
         self.assertEqual([(r["rule"], r["status"]) for r in rs],
-                         [("onlyWriterWritesCooldown", "ok"), ("second", "incomplete header")])
+                         [("onlyWriterWritesDunning", "ok"), ("second", "incomplete header")])
 
     def test_fitness_tagged_test_function(self):
-        src = kt(HEADER + '    @Test\n    fun `vendor timeout stays below the balancer idle timeout`() {}\n')
+        src = kt(HEADER + '    @Test\n    fun `gateway timeout stays below the balancer idle timeout`() {}\n')
         (r,) = self.rules(src)
-        self.assertEqual(r["rule"], "vendor timeout stays below the balancer idle timeout")
+        self.assertEqual(r["rule"], "gateway timeout stays below the balancer idle timeout")
         self.assertEqual(r["status"], "ok")
-        self.assertEqual(r["line"], line_of(src, "fun `vendor timeout"))
+        self.assertEqual(r["line"], line_of(src, "fun `gateway timeout"))
 
     def test_fitness_tagged_plain_named_function_reports_its_declaration_line(self):
         """regression: a camelCase `fun name()` was not matched, so the line fell back to the doc's closing */"""
-        src = kt(HEADER + "    @Test\n    fun vendorTimeoutBelowBalancer() {}\n")
+        src = kt(HEADER + "    @Test\n    fun gatewayTimeoutBelowBalancer() {}\n")
         (r,) = self.rules(src)
-        self.assertEqual(r["rule"], "vendorTimeoutBelowBalancer")
-        self.assertEqual(r["line"], line_of(src, "fun vendorTimeoutBelowBalancer"))
+        self.assertEqual(r["rule"], "gatewayTimeoutBelowBalancer")
+        self.assertEqual(r["line"], line_of(src, "fun gatewayTimeoutBelowBalancer"))
         self.assertGreater(r["line"], line_of(src, "*/"))
 
     def test_java_arch_test_annotation_on_a_rule_declaration_is_one_rule(self):
@@ -170,7 +170,7 @@ class Statuses(unittest.TestCase):
         self.assertEqual(rs[0]["status"], "ENFORCED WITHOUT REASON")
 
     def test_python_docstring_fitness(self):
-        src = ('def test_cooldown_writer_is_unique():\n    """\n    @fitness\n'
+        src = ('def test_dunning_writer_is_unique():\n    """\n    @fitness\n'
                "    Rule: one writer.\n    Reason: races.\n    Set by: team\n    Source: ADR 1\n"
                "    Revisit when: never needed again.\n    Regeneration test: yes - counters break\n"
                '    """\n    assert True\n')
@@ -198,7 +198,7 @@ class Cli(unittest.TestCase):
         p = self.cli(self.dir, "--strict")
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertIn("1 fitness functions", p.stdout)
-        self.assertRegex(p.stdout, r"\| ArchTest\.kt:1[56] \| onlyWriterWritesCooldown \| ok \| - \|")
+        self.assertRegex(p.stdout, r"\| ArchTest\.kt:1[56] \| onlyWriterWritesDunning \| ok \| - \|")
 
     def test_strict_fails_on_missing_header(self):
         fx.write(self.dir, "src/ArchTest.kt", kt(RULE))
@@ -221,7 +221,7 @@ class Cli(unittest.TestCase):
     def test_json_format(self):
         fx.write(self.dir, "ArchTest.kt", kt(HEADER + RULE))
         data = json.loads(self.cli(self.dir, "--format", "json").stdout)
-        self.assertEqual([(d["rule"], d["status"]) for d in data], [("onlyWriterWritesCooldown", "ok")])
+        self.assertEqual([(d["rule"], d["status"]) for d in data], [("onlyWriterWritesDunning", "ok")])
         self.assertEqual(data[0]["fields"]["Set by"], "platform team, 2026-05-21")
 
     def test_skipped_directories_and_extensions(self):

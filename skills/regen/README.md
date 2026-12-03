@@ -40,19 +40,19 @@ implementation-memory-audit → eval-tiering → architecture-constraints → (r
 
 ## Worked example
 
-All six were run on `example-service` (Vendor/Restate clients, cooldown storage). See each
+All six were run on `example-service` (Gateway/Workflow clients, dunning storage). See each
 skill's `examples/` folder. Highlights:
 
 - The audit traced 17 behaviours to their commits and PRs, including a production incident (PR-B:
-  "~6 fail-open events over ~7h"). Six had a known lesson but no test.
+  "duplicate charges after a retried read timeout"). Six had a known lesson but no test.
 - eval-tiering drafted 16 cases. Each was compiled and run in a throwaway worktree, then
   mutation-checked: removing the retry wrapper, the 401/403 branch or the per-entry catch
-  fails exactly one new test, while all 26 existing Vendor client tests stay green.
+  fails exactly one new test, while all 26 existing Gateway client tests stay green.
 - architecture-constraints drafted 7 rules that hold today. It also flagged one rule with no reason
-  that **fails today** (`EvaluateController → RestateClient`), drafted disabled.
+  that **fails today** (`ChargeController → GatewayClient`), drafted disabled.
 - The runs corrected each other. eval-tiering found two audit rows that were wrong (a header-case
   bug in the scanner), and the audit was fixed in place.
-- Follow-up PRs applied the rest (a handful of PRs). The cooldown property tests caught 18 of 19 planted
+- Follow-up PRs applied the rest (a handful of PRs). The dunning property tests caught 18 of 19 planted
   bugs, 6 of which every existing example test missed. The flagged rule was confirmed by the
   team and enforced after a refactor. "Flaky CI" turned out to be an upstream repo moving.
 
@@ -95,7 +95,7 @@ The installer links each skill folder and `_shared/`. Skills reach their scripts
   step, because structure (ordering, locks, bean conditions, absent code) is invisible to them.
 - Git, PRs and repo docs are the only evidence. Slack, Datadog and incident tools are not
   searched, so "none found" means none found *there*.
-- Some repos gitignore `docs/` (Offers does). Reports there stay local, and decision records
+- Some repos gitignore `docs/` (the example service does). Reports there stay local, and decision records
   need a tracked home.
 - Judgement calls (the 10-minute bar, deletion dread, conceptual mass) are the model's unless
   you give yours. The evidence columns are there so you can disagree.
