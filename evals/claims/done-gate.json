@@ -119,6 +119,15 @@
    ]
   },
   {
+   "id": "omp-slow-gate",
+   "quote": "that stop is blocked as \"still running\" (no block spent) and the next stop collects the result; a changed tree restarts them.",
+   "kind": "tool",
+   "by": [
+    "skills/done-gate/tests/test_done_gate.py",
+    "skills/done-gate/tests/omp_extension.test.ts"
+   ]
+  },
+  {
    "id": "agent-obeys-when-blocked",
    "quote": "Do not edit `gates.yaml`, loosen a check or add `|| true` to get past the gate unless the user asks.",
    "kind": "gap",
