@@ -346,6 +346,10 @@ ln -s toy.yaml lnk.yaml
 run toy.yaml --out lnk.yaml
 check "S13 --out through a symlink to the decision file is refused" '[ $rc -eq 2 ] && grep -q -- "--out" <<<"$out"'
 rm -f lnk.yaml
+ln toy.yaml lnk-hard.yaml
+run toy.yaml --out lnk-hard.yaml
+check "S13 --out through a hard link to the decision file is refused" '[ $rc -eq 2 ] && grep -q -- "--out" <<<"$out"'
+rm -f lnk-hard.yaml
 
 # ---- screen.sh plumbing with a stubbed model (the real model is not deterministic and is not tested here)
 mkdir "$T/bin"
