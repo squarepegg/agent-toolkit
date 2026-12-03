@@ -24,12 +24,18 @@ Scripts are in `scripts/` next to this file. Call them as `<this-skill-dir>/scri
    `git check-ignore -q specs/x || echo 'specs/' >> "$(git rev-parse --git-path info/exclude)"`.
 2. If the request does not say, ask once what the user already knows or decided about this area.
 3. Show the unknowns as a table `Decision | Why it matters | Default I'd pick`: only decisions the request leaves
-   open *and* whose answer changes the result for the user (data model, an interface between parts, what the user
+   open *and* whose answer changes the result for the user (a public interface, saved data, what the user
    sees, migrations of saved data, a second platform, the empty/error state). A choice you can change later at no
    cost to the user is yours: leave it out.
 4. Interview **one question per message**, biggest first, because early answers change later questions:
-   1. data model / interfaces / what the user sees; 2. scope and how complete (empty, error, loading states);
-   3. edge cases and what must happen; 4. how we will know it is done.
+   1. what the user sees and every contract outside the change (public API, saved data, a second platform);
+   2. scope and how complete (empty, error, loading states); 3. edge cases and what must happen;
+   4. how we will know it is done.
+   **Internal structure is agent-owned**: modules, abstractions, internal interfaces and data layout inside the
+   change are not interview questions. The checks and the verifier judge them, not resemblance to a design the
+   user would draw. Ask only when the structure is constrained by something the code cannot show (a migration,
+   another team's roadmap, an operational limit); record that as a decision with its reason. If a structure is
+   hard to reverse, put it to the user with `evidence-gated-decisions`.
    Give 2–4 options, your default first. Skip what the code already settles. Never ask how to build it.
    When the user can't describe it but would know it on sight, offer a throwaway prototype outside the repo.
 5. Every decision not asked becomes `(assumed)` with your default; asked ones are `(confirmed)`.
