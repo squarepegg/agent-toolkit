@@ -14,7 +14,7 @@ type Handler = (event: object, ctx: object) => Promise<Out>;
 
 const { work, repo, config, state } = makeFixture("dg-omp-");
 
-function load(opts: Record<string, string> = {}) {
+function load(opts: Record<string, string | number> = {}) {
 	const handlers: Record<string, Handler> = {};
 	register({ on: (name: string, fn: Handler) => (handlers[name] = fn) } as unknown as ExtensionAPI, { config, state, ...opts });
 	return handlers;
@@ -53,5 +53,23 @@ assert.match(unlinted?.additionalContext ?? "", /NOT linted/);
 const aborted = new AbortController();
 aborted.abort();
 assert.equal(await h.session_stop(stopEvent({ signal: aborted.signal }), ctx), undefined);
+
+// omp drops a handler's answer after 30s, so a gate slower than that must answer in time ("still running") and the next stop collects the result
+const slow = makeFixture("dg-omp-slow-");
+const go = join(slow.work, "go");
+writeFileSync(slow.config, ["max_blocks: 3", "repos:", "  proj:", "    checks:", `      - {name: slow, cmd: [sh, -c, "while [ ! -f ${go} ]; do sleep 0.05; done; test -f ok.flag"]}`, ""].join("\n"));
+const slowCtx = { cwd: slow.work, sessionManager: { getSessionId: () => "s2" } };
+const slowStop = (waitS: number) => load({ config: slow.config, state: slow.state, stopWaitS: waitS }).session_stop(stopEvent({ session_id: "s2" }), slowCtx);
+writeFileSync(join(slow.repo, "f.txt"), "2");
+await load({ config: slow.config, state: slow.state }).tool_result({ toolName: "write", isError: false, input: { path: "proj/f.txt" } }, slowCtx);
+const started = Date.now();
+const pending = await slowStop(0.5);
+assert.equal(pending?.decision, "block");
+assert.match(pending?.reason ?? "", /still running/);
+assert.ok(Date.now() - started < 10_000, "the stop must answer long before the check can finish");
+writeFileSync(go, "");
+const collected = await slowStop(20);
+assert.equal(collected?.decision, "block");
+assert.match(collected?.reason ?? "", /checks failed \(1\/3\)/);
 
 console.log("omp_extension: ok");

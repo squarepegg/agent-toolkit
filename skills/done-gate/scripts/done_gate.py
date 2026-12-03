@@ -5,16 +5,19 @@
                       feeds the output back to the agent. `{file}` in a cmd is the absolute path.
   done_gate.py omp-edit / omp-stop   the same two gates for extension hosts (omp: scripts/omp_extension.ts, Pi: scripts/pi_extension.ts): one JSON event in, JSON out for the extension to map. omp sessions often run
                       from a directory that is not a repo, so omp-edit records each repo an edit lands in and omp-stop gates every recorded repo plus the cwd.
+                      omp drops the answer of a stop handler that takes over ~30s (the gate would fail open, silently), so the extension passes `wait_s`: omp-stop then runs the
+                      checks in a detached worker keyed by the tree hash and waits that long; a slower gate blocks with "still running", the next stop collects the answer.
 Entry keys: checks, lint, ignore (globs excluded from the tree hash: scratch/generated files), mode (enforce|advisory), max_blocks, timeout.
 advisory = run and report, never block. Stops early (loudly) when the same checks fail on an unchanged tree in 3 evaluations in a row.
 The verdict is the exit code, never the agent's prose. Repos without an entry, clean trees and already-proven trees are silent no-ops.
 Config (trusted, outside the repo): $DONE_GATE_CONFIG, else $BRAIN_DIR/gates.yaml, else ~/.config/done-gate/gates.yaml; entries keyed by git-toplevel
 directory name under `repos:`. A repo's own `.done-gate.yaml` (same entry shape, no `repos:`) is used ONLY if the repo name is in the global `trusted:` list,
 because its commands run on every stop. State (per-session pass/block counters): $DONE_GATE_STATE, else $BRAIN_DIR/.cache, else the temp dir."""
-import fnmatch, hashlib, json, os, re, subprocess, sys, tempfile, time
+import fnmatch, hashlib, json, os, re, signal, subprocess, sys, tempfile, time
 import yaml
 TAIL = 40
 DEFAULT_BLOCKS, DEFAULT_TIMEOUT, LINT_TIMEOUT, STUCK_REPEATS = 3, 300, 60, 2
+STOP_POLL, STOP_RUN_START_S, STOP_RUN_MAX_S, STOP_RUN_KEEP_DAYS = 0.2, 10, 3600, 1
 
 def _yaml(path):
     try:
@@ -205,15 +208,18 @@ def first_notice(root, sid):
     if st.get("noted") == key: return False
     st["noted"] = key; save_state(path, st); return True
 
-def omp_stop(payload):
-    """session_stop / agent_before_settle of an omp or Pi main session: gate the cwd's repo and every repo edited in this process, each with its own counters.
-    -> {"decision": "block", "reason"} | {"continue": true, "additionalContext"} (stand-down notice: one extra turn to report it, announced once per failing tree) | None."""
+def stop_roots(payload):
+    """The repos an omp/Pi stop gates: the cwd's repo and every repo this process edited."""
     roots = []
     for d in [payload.get("cwd")] + touched_roots(payload):
         r = toplevel(d)
         if r and r not in roots: roots.append(r)
+    return roots
+
+def omp_stop_now(payload):
+    """Run the stop gate of every `stop_roots` repo to the end, each with its own counters."""
     blocks, notes = [], []
-    for r in roots:
+    for r in stop_roots(payload):
         sid = f"{payload.get('session_id') or ''}-{hashlib.sha1(r.encode()).hexdigest()[:8]}"
         out = stop({"session_id": sid, "cwd": r})
         if not out: continue
@@ -223,11 +229,111 @@ def omp_stop(payload):
     if notes: return {"continue": True, "additionalContext": "\n\n".join(notes)}
     return None
 
+def tree_key(payload):
+    """(hash, enforcing) of what omp_stop_now would judge: the fingerprint of every gated repo with unproven changes, and whether any of them blocks (not advisory).
+    (None, False) when there is nothing to judge."""
+    h, n, enforcing = hashlib.sha256(), 0, False
+    for r in stop_roots(payload):
+        _, entry, cfg = repo_entry({"cwd": r})
+        fp = fingerprint(r, entry.get("ignore", cfg.get("ignore"))) if entry and entry.get("checks") else None
+        if fp: n, enforcing = n + 1, enforcing or setting(entry, cfg, "mode", "enforce") != "advisory"; h.update(f"{r}\0{fp}\0".encode())
+    return (h.hexdigest() if n else None), enforcing
+
+def run_prefix(payload):
+    return f"run-{hashlib.sha1(str(payload.get('session_id') or '').encode()).hexdigest()[:12]}-"
+
+def run_path(payload, key):
+    return os.path.join(state_dir(), f"{run_prefix(payload)}{key[:16]}.json")
+
+def read_run(path):
+    try:
+        with open(path) as fh: run = json.load(fh)
+        return run if isinstance(run, dict) else None
+    except (OSError, ValueError): return None
+
+def write_run(path, run):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as fh: json.dump(run, fh)
+    os.replace(tmp, path)
+
+def run_alive(run):
+    pid, age = run.get("pid"), time.time() - run.get("started", 0)
+    if age > STOP_RUN_MAX_S: return False
+    if not isinstance(pid, int) or pid <= 0: return age < STOP_RUN_START_S      # claimed, the worker has not announced itself yet
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0]: return False                                 # our own child has exited: reap it (a zombie still answers kill(pid, 0))
+    except ChildProcessError: pass                                                       # started by an earlier stop, so init reaps it
+    try: os.kill(pid, 0)
+    except ProcessLookupError: return False
+    except OSError: pass
+    return True
+
+def start_run(payload, key, path):
+    """Begin a detached worker for this tree. Runs of this session for other trees are killed first (their answer can no longer be used, and they would still
+    spend block budget); files of long-dead runs are pruned."""
+    d, mine, old = os.path.dirname(path), run_prefix(payload), time.time() - STOP_RUN_KEEP_DAYS * 86400
+    os.makedirs(d, exist_ok=True)
+    for n in os.listdir(d):
+        f = os.path.join(d, n)
+        if not (n.startswith("run-") and n.endswith(".json")) or f == path: continue
+        if n.startswith(mine):
+            other = read_run(f) or {}
+            if run_alive(other) and isinstance(other.get("pid"), int):
+                try: os.killpg(other["pid"], signal.SIGTERM)
+                except OSError: pass
+            os.remove(f)
+        elif os.path.getmtime(f) < old: os.remove(f)
+    run = {"pid": None, "started": time.time()}
+    write_run(path, run)
+    job = {"run": path, "payload": {k: v for k, v in payload.items() if k != "wait_s"}}
+    child = subprocess.Popen([sys.executable, os.path.abspath(__file__), "omp-stop-run"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    child.stdin.write(json.dumps(job).encode()); child.stdin.close()
+    return run
+
+def stop_worker(job):
+    """The detached half of a bounded stop: run the gate to the end, then file the answer where the next stop looks for it."""
+    path = job["run"]; run = read_run(path) or {"started": time.time()}
+    write_run(path, {**run, "pid": os.getpid()})
+    try: reply = omp_stop_now(job["payload"])
+    except Exception as e: reply = {"continue": True, "additionalContext": f"done-gate crashed ({type(e).__name__}: {e}). Work is NOT verified: say so to the user."}
+    write_run(path, {**(read_run(path) or run), "done": True, "reply": reply})
+
+def bounded_stop(payload, wait):
+    """omp_stop_now, but never longer than `wait` seconds. The checks run in a detached worker keyed by the tree hash: when they outlast the wait this blocks with
+    "still running" (no block budget spent) and the next stop attaches to the same worker and collects its answer. A tree that changed meanwhile starts a new
+    run: an answer is never applied to a tree it did not judge. A worker that died without answering is restarted once, then reported as not verified."""
+    deadline = time.monotonic() + wait
+    key, enforcing = tree_key(payload)
+    if key is None: return None
+    path, restarts = run_path(payload, key), 0
+    run = read_run(path)
+    while True:
+        if not run or not (run.get("done") or run_alive(run)):
+            if restarts: return {"continue": True, "additionalContext": "done-gate: the checks worker died without an answer. Work is NOT verified: say so to the user."}
+            run, restarts = start_run(payload, key, path), restarts + 1
+        if run.get("done"):
+            try: os.remove(path)                                                         # an answer is used once: the next stop judges afresh and counts its own blocks
+            except OSError: pass
+            return run.get("reply")
+        if time.monotonic() >= deadline:
+            if not enforcing: return None                                                # advisory never blocks; a later stop on this tree collects the notice
+            return {"decision": "block", "reason": f"done-gate: the checks are still running ({int(time.time() - run.get('started', time.time()))}s so far; the host only gives a stop hook a short while, so they continue in the background). "
+                    "Work is NOT verified yet. Do not claim done and do not change files (a change restarts them): end your turn now with one short line; the result arrives when you stop again."}
+        time.sleep(STOP_POLL); run = read_run(path)
+
+def omp_stop(payload):
+    """session_stop / agent_before_settle of an omp or Pi main session: gate the cwd's repo and every repo edited in this process, each with its own counters.
+    With a positive `wait_s` the call returns within about that many seconds (see bounded_stop); without it the checks run to the end here (Pi has no handler timeout).
+    -> {"decision": "block", "reason"} | {"continue": true, "additionalContext"} (stand-down notice: one extra turn to report it, announced once per failing tree) | None."""
+    wait = payload.get("wait_s")
+    if isinstance(wait, (int, float)) and not isinstance(wait, bool) and wait > 0: return bounded_stop(payload, wait)
+    return omp_stop_now(payload)
+
 def main(argv):
     mode = argv[0] if argv else ""
     try: payload = json.load(sys.stdin)
     except Exception: payload = {}
-    fn = {"stop": stop, "edit": edit, "omp-stop": omp_stop, "omp-edit": omp_edit}.get(mode)
+    fn = {"stop": stop, "edit": edit, "omp-stop": omp_stop, "omp-edit": omp_edit, "omp-stop-run": stop_worker}.get(mode)
     if not fn: print(__doc__); return 2
     out = fn(payload)
     if out: print(json.dumps(out))

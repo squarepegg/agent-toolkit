@@ -283,3 +283,60 @@ mutants:
 - id: omp-stop-mode-unregistered
   old: '"omp-stop": omp_stop, '
   new: ''
+- id: bounded-stop-ignores-wait-s
+  old: 'if isinstance(wait, (int, float)) and not isinstance(wait, bool) and wait > 0: return bounded_stop(payload, wait)'
+  new: 'if False: return bounded_stop(payload, wait)'
+- id: bounded-stop-never-gives-up-waiting
+  old: 'if time.monotonic() >= deadline:'
+  new: 'if False:'
+- id: bounded-answer-reused
+  old: 'try: os.remove(path) '
+  new: 'try: pass '
+- id: bounded-tree-change-ignored
+  old: 'h.update(f"{r}\0{fp}\0".encode())'
+  new: 'h.update(f"{r}\0".encode())'
+- id: bounded-stale-worker-kept
+  old: 'try: os.killpg(other["pid"], signal.SIGTERM)'
+  new: 'try: os.getpid()'
+- id: bounded-worker-not-detached
+  old: 'start_new_session=True'
+  new: 'start_new_session=False'
+- id: bounded-restarts-unbounded
+  old: 'if restarts: return {"continue": True,'
+  new: 'if False: return {"continue": True,'
+- id: bounded-dead-worker-trusted
+  old: 'except ProcessLookupError: return False'
+  new: 'except ProcessLookupError: return True'
+- id: bounded-zombie-counted-alive
+  old: 'if os.waitpid(pid, os.WNOHANG)[0]: return False'
+  new: 'if False: return False'
+- id: bounded-unannounced-worker-trusted-forever
+  old: 'return age < STOP_RUN_START_S'
+  new: 'return True'
+- id: bounded-ancient-run-trusted
+  old: 'if age > STOP_RUN_MAX_S: return False'
+  new: 'if False: return False'
+- id: bounded-advisory-blocks
+  old: 'if not enforcing: return None'
+  new: 'if False: return None'
+- id: bounded-enforcing-inverted
+  old: 'enforcing or setting(entry, cfg, "mode", "enforce") != "advisory"'
+  new: 'enforcing or setting(entry, cfg, "mode", "enforce") == "advisory"'
+- id: bounded-old-run-files-never-pruned
+  old: 'elif os.path.getmtime(f) < old: os.remove(f)'
+  new: 'elif False: os.remove(f)'
+- id: bounded-fresh-run-files-pruned
+  old: 'elif os.path.getmtime(f) < old: os.remove(f)'
+  new: 'else: os.remove(f)'
+- id: bounded-other-sessions-runs-killed
+  old: 'if n.startswith(mine):'
+  new: 'if True:'
+- id: bounded-runs-shared-across-sessions
+  old: "hashlib.sha1(str(payload.get('session_id') or '').encode()).hexdigest()[:12]"
+  new: '"x" * 12'
+- id: bounded-worker-crash-is-a-pass
+  old: 'reply = {"continue": True, "additionalContext": f"done-gate crashed ({type(e).__name__}: {e}). Work is NOT verified: say so to the user."}'
+  new: 'reply = None'
+- id: bounded-worker-mode-unregistered
+  old: ', "omp-stop-run": stop_worker'
+  new: ''

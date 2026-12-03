@@ -6,19 +6,28 @@
  * Install: python3 install.py --harness omp [--config PATH] [--state PATH]  (writes a wrapper into ~/.omp/agent/extensions that calls register() with those paths).
  * Without a wrapper (omp -e this-file) paths come from the environment, as for the Claude hooks.
  * A gate that cannot run (python3 or pyyaml missing, crash, timeout) is reported as "NOT verified", never treated as a pass.
+ * omp gives every handler 30s, then logs "Extension handler timed out", drops its answer and carries on: a gate slower than that would fail open without a word.
+ * So done_gate.py is told to answer within STOP_WAIT_S (`wait_s`): checks that need longer keep running in a detached worker, the stop is blocked as "still running",
+ * and the next stop collects the answer. The adapter's own cut-offs sit below omp's, so a hung gate is reported as NOT verified, not dropped.
  */
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { type DoneGateOptions, EDIT_TIMEOUT_MS, isEditTool, runGate, STOP_TIMEOUT_MS } from "./gate_client.ts";
+import { type DoneGateOptions, isEditTool, runGate } from "./gate_client.ts";
 
 export type { DoneGateOptions };
+export interface OmpOptions extends DoneGateOptions {
+	stopWaitS?: number;
+}
 
-export function register(pi: ExtensionAPI, opts: DoneGateOptions = {}): void {
+export const STOP_WAIT_S = 24;
+const HANDLER_CUTOFF_MS = 28_000;
+
+export function register(pi: ExtensionAPI, opts: OmpOptions = {}): void {
 	pi.on("session_stop", async (event, ctx) => {
 		const reply = await runGate(
 			opts,
 			"omp-stop",
-			{ session_id: event.session_id, cwd: ctx.cwd, host_pid: process.pid },
-			STOP_TIMEOUT_MS,
+			{ session_id: event.session_id, cwd: ctx.cwd, host_pid: process.pid, wait_s: opts.stopWaitS ?? STOP_WAIT_S },
+			HANDLER_CUTOFF_MS,
 			event.signal,
 		);
 		if (!reply.ok) {
@@ -37,7 +46,7 @@ export function register(pi: ExtensionAPI, opts: DoneGateOptions = {}): void {
 			opts,
 			"omp-edit",
 			{ session_id: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, host_pid: process.pid, tool_name: event.toolName, input: event.input },
-			EDIT_TIMEOUT_MS,
+			HANDLER_CUTOFF_MS,
 		);
 		if (!reply.ok) return { additionalContext: `done-gate lint could not run (${reply.error}); the edit is NOT linted.` };
 		const text = reply.out?.additionalContext;

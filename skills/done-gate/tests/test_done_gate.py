@@ -1,6 +1,6 @@
 """done_gate: Stop-hook completion gate and PostToolUse lint feedback. Real git repos, real subprocesses, no mocks.
 Run: python3 tests/test_done_gate.py """
-import json, os, shutil, subprocess, sys, tempfile, unittest, yaml
+import glob, json, os, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, unittest, yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # skills/done-gate
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.dont_write_bytecode = True
@@ -302,6 +302,136 @@ class Omp(unittest.TestCase):
         r = run("omp-edit", {"session_id": "s", "cwd": self.work, "host_pid": 7, "tool_name": "write", "input": {"path": "a/bad.py"}})
         self.assertEqual(r.returncode, 0); self.assertIn("lint failed on bad.py", json.loads(r.stdout)["additionalContext"])
         r = run("omp-stop", {"session_id": "s", "cwd": self.work, "host_pid": 7}); self.assertEqual(r.returncode, 0); self.assertEqual(json.loads(r.stdout)["decision"], "block")
+
+class BoundedStop(unittest.TestCase):
+    """omp-stop with `wait_s`. omp drops a stop handler's answer after 30s, so a slow gate must answer in time and finish in a detached worker; every call here is a
+    separate CLI process, as in production. The check waits for a `go` file (outside the repo, so creating it does not change the tree) and logs each start."""
+    def setUp(self):
+        self.brain = tempfile.mkdtemp(); self.work = os.path.realpath(tempfile.mkdtemp()); self.state = f"{self.brain}/state"
+        self.go, self.log = f"{self.brain}/go", f"{self.brain}/starts"
+        for k, v in (("DONE_GATE_CONFIG", f"{self.brain}/gates.yaml"), ("DONE_GATE_STATE", self.state)): os.environ[k] = v
+        os.environ.pop("BRAIN_DIR", None); self.env = dict(os.environ)
+        self.repo = os.path.join(self.work, "a"); os.makedirs(self.repo)
+        for c in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]): sh(self.repo, "git", *c)
+        open(f"{self.repo}/f.txt", "w").write("1"); sh(self.repo, "git", "add", "."); sh(self.repo, "git", "commit", "-qm", "i")
+        self.addCleanup(self.reap); self.cfg()
+
+    def cfg(self, mode="enforce", cmd=None):
+        slow = f"echo x >> {shlex.quote(self.log)}; while [ ! -f {shlex.quote(self.go)} ]; do sleep 0.05; done; test -f ok.flag"
+        yaml.safe_dump({"max_blocks": 2, "repos": {"a": {"mode": mode, "checks": [{"name": "slow", "cmd": cmd or ["sh", "-c", slow]}]}}}, open(f"{self.brain}/gates.yaml", "w"))
+
+    def dirty(self, text="2"): open(f"{self.repo}/f.txt", "w").write(text)
+    def release(self): open(self.go, "w").close()
+    def starts(self): return open(self.log).read().count("x") if os.path.exists(self.log) else 0
+    def runs(self): return sorted(glob.glob(f"{self.state}/run-*.json"))
+
+    def stop(self, wait=0.3, session="s"):
+        payload = {"session_id": session, "cwd": self.repo, "host_pid": 7, **({"wait_s": wait} if wait else {})}
+        t = time.monotonic()
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "done_gate.py"), "omp-stop"], input=json.dumps(payload), capture_output=True, text=True, env=self.env, timeout=30)
+        self.took = time.monotonic() - t; self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout) if r.stdout.strip() else None
+
+    def worker_pid(self):
+        for _ in range(100):
+            for f in self.runs():
+                pid = (done_gate.read_run(f) or {}).get("pid")
+                if isinstance(pid, int): return pid
+            time.sleep(0.05)
+        self.fail("no worker announced itself")
+
+    def gone(self, pid):
+        for _ in range(100):
+            try: os.kill(pid, 0)
+            except ProcessLookupError: return True
+            time.sleep(0.05)
+        return False
+
+    def reap(self):
+        for f in self.runs():
+            pid = (done_gate.read_run(f) or {}).get("pid")
+            if isinstance(pid, int):
+                try: os.killpg(pid, signal.SIGKILL)
+                except OSError: pass
+
+    def test_a_slow_gate_answers_in_time_as_still_running_and_the_next_stop_collects_the_result(self):
+        self.dirty()
+        out = self.stop(); self.assertEqual(out["decision"], "block"); self.assertIn("still running", out["reason"]); self.assertNotIn("(1/", out["reason"])
+        self.assertLess(self.took, 10)                                                       # the check cannot finish before `go`: the call must not wait for it
+        self.assertEqual(glob.glob(f"{self.state}/gate-*.json"), [])                         # waiting spent no block budget
+        self.release()                                                                       # ok.flag is missing, so the check now fails
+        out = self.stop(wait=20); self.assertEqual(out["decision"], "block"); self.assertIn("checks failed (1/2)", out["reason"]); self.assertIn("slow", out["reason"])
+        self.assertEqual(self.starts(), 1)                                                   # the second stop attached to the first worker, it did not rerun the checks
+        self.assertEqual(self.runs(), [])
+        out = self.stop(wait=20); self.assertIn("checks failed (2/2)", out["reason"]); self.assertEqual(self.starts(), 2)   # an answer is used once: a re-stop judges afresh and spends its own block
+
+    def test_a_passing_answer_is_collected_silently(self):
+        self.dirty(); self.release(); open(f"{self.repo}/ok.flag", "w").close()
+        self.assertIsNone(self.stop(wait=20)); self.assertEqual(self.runs(), [])
+
+    def test_a_tree_that_changed_while_the_checks_ran_never_gets_the_old_answer(self):
+        self.dirty("2"); self.stop(); old = self.worker_pid()
+        self.dirty("3"); out = self.stop()
+        self.assertIn("still running", out["reason"]); self.assertTrue(self.gone(old))       # a new tree starts a new run and the old worker is killed
+        self.assertEqual(len(self.runs()), 1)
+        self.release(); out = self.stop(wait=20); self.assertIn("checks failed (1/2)", out["reason"])
+        self.assertEqual([json.load(open(f)).get("blocks") for f in glob.glob(f"{self.state}/gate-*.json")], [1])   # only the answer for the current tree spent budget
+
+    def test_a_worker_killed_before_it_answered_is_restarted_not_waited_on_forever(self):
+        self.dirty(); self.stop(); pid = self.worker_pid()
+        os.killpg(pid, signal.SIGKILL); self.assertTrue(self.gone(pid))
+        self.release(); out = self.stop(wait=20); self.assertIn("checks failed (1/2)", out["reason"])
+
+    def test_a_worker_that_keeps_dying_ends_in_not_verified_not_in_endless_restarts(self):
+        self.dirty(); stop = threading.Event()
+        def killer():
+            while not stop.is_set():
+                for f in self.runs():
+                    pid = (done_gate.read_run(f) or {}).get("pid")
+                    if isinstance(pid, int):
+                        try: os.killpg(pid, signal.SIGKILL)
+                        except OSError: pass
+                time.sleep(0.02)
+        t = threading.Thread(target=killer); t.start()
+        try: out = self.stop(wait=20)
+        finally: stop.set(); t.join()
+        self.assertTrue(out["continue"]); self.assertIn("NOT verified", out["additionalContext"]); self.assertNotIn("decision", out); self.assertLess(self.took, 15)
+
+    def test_a_crash_in_the_worker_is_reported_as_not_verified_never_as_a_pass(self):
+        self.cfg(cmd=5); self.dirty()                                                        # a check whose argv is not a list: run() raises TypeError
+        out = self.stop(wait=20); self.assertTrue(out["continue"]); self.assertIn("crashed", out["additionalContext"]); self.assertIn("NOT verified", out["additionalContext"])
+
+    def test_advisory_gates_never_block_even_while_slow(self):
+        self.cfg(mode="advisory"); self.dirty()
+        self.assertIsNone(self.stop())
+        self.release(); out = self.stop(wait=20); self.assertIn("advisory", out["additionalContext"])   # the finished notice arrives with the next stop
+
+    def test_nothing_to_judge_starts_no_worker_and_without_wait_s_the_gate_runs_to_the_end(self):
+        self.assertIsNone(self.stop(wait=20)); self.assertEqual(self.runs(), [])             # clean tree
+        self.dirty(); self.release()
+        out = self.stop(wait=None); self.assertIn("checks failed (1/2)", out["reason"]); self.assertEqual(self.runs(), [])   # no wait_s: the gate runs to the end inside the call
+
+    def test_a_new_run_prunes_old_run_files_but_keeps_other_sessions_recent_ones(self):
+        os.makedirs(self.state); stale, other = (f"{self.state}/run-{c * 12}-{'0' * 16}.json" for c in "01")
+        for f in (stale, other): open(f, "w").write("{}")
+        os.utime(stale, (1, 1))
+        self.dirty(); self.stop()
+        self.assertFalse(os.path.exists(stale)); self.assertTrue(os.path.exists(other))
+
+    def test_sessions_judge_the_same_tree_separately(self):
+        self.dirty(); self.stop(session="s"); self.stop(session="t")
+        self.assertEqual(len(self.runs()), 2)                                                # one run file and worker per session; neither kills nor attaches to the other
+
+    def planted(self, run):
+        key, _ = done_gate.tree_key({"session_id": "s", "cwd": self.repo}); os.makedirs(self.state); done_gate.write_run(done_gate.run_path({"session_id": "s"}, key), run)
+
+    def test_a_claimed_run_whose_worker_never_announced_is_restarted_once_the_start_window_has_passed(self):
+        self.dirty(); self.release(); self.planted({"pid": None, "started": time.time() - 60})
+        out = self.stop(wait=20); self.assertIn("checks failed (1/2)", out["reason"]); self.assertEqual(self.starts(), 1)
+
+    def test_a_run_older_than_an_hour_is_not_trusted_even_if_its_pid_is_alive(self):
+        self.dirty(); self.release(); self.planted({"pid": os.getpid(), "started": time.time() - 7200})      # the pid may have been reused by an unrelated process
+        out = self.stop(wait=20); self.assertIn("checks failed (1/2)", out["reason"]); self.assertEqual(self.starts(), 1)
 
 class ExtensionInstall(unittest.TestCase):
     def test_installs_a_wrapper_per_harness_with_the_baked_paths_and_removes_only_that_file(self):
