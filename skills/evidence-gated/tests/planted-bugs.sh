@@ -65,13 +65,12 @@ smutate() { # screen.sh mutant: name, expected, sed expression
 # --- pairing, mutants and the vacuity guard
 mutate "no vacuity guard" "vacuity guard fails an option without a mutant" 'if not mutant_caught.get((cid, name)):' 'if False:'
 mutate "the real spec may be its own mutant" "S30 the real spec as its own mutant" 'if same_file(ok_spec, mut_spec):' 'if False:'
-mutate "same_file compares only paths" "S13 --out through a symlink" 'return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)' 'return False'
+mutate "same_file compares only paths" "S13 --out through a hard link" 'return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)' 'return False'
 mutate "a mutant may rewrite the invariant" "S30 a mutant that rewrites" 'if da != db:' 'if False:'
 mutate "mutant size not bounded" "S30 a mutant with too many changed lines" 'if n > MAX_MUTANT_DIFF:' 'if False:'
 mutate "an identical mutant is accepted" "S30 an identical mutant" 'if n == 0:' 'if False:'
 mutate "module name counted in the diff" "S30 an identical mutant" '[re.sub(r"MODULE\s+\w+", "MODULE M", l.rstrip()) for l in text.splitlines() if l.strip()]' '[l.rstrip() for l in text.splitlines() if l.strip()]'
 mutate "any non-ok result counts as caught" "TLC catches for the wrong reason" 'caught = result == f"VIOLATED:{name}"' 'caught = result != "ok"'
-mutate "uncaught mutants are ignored" "R22" 'ok_all &= caught' 'ok_all &= True'
 mutate "a deadlock looks like an invariant violation" "R13 an invariant named Deadlock" 'return "DEADLOCK", states' 'return "VIOLATED:Deadlock", states'
 mutate "a mutant may carry its own settings" "M02 a mutant with its own expect" 'allowed = MUTANT_TLC_KEYS if is_mut else OK_TLC_KEYS' 'allowed = OK_TLC_KEYS'
 mutate "a mutant needs no real check" "M05" 'if key not in oks:' 'if False:'
@@ -174,7 +173,7 @@ mutate "empty graph accepted by lint" "N14 a lint on a graph" 'if not states or 
 mutate "weak dominance" "equal metrics are not decisive" 'and any(lm[o][k] < lm[p][k] for k in keys)' ''
 mutate "dominance needs only one other option" "S11 two options tied at the top" 'if all(all(lm[o][k] <= lm[p][k] for k in keys) and any(lm[o][k] < lm[p][k] for k in keys)' 'if any(all(lm[o][k] <= lm[p][k] for k in keys) and any(lm[o][k] < lm[p][k] for k in keys)'
 mutate "exit 0 whenever any option is valid" "M14 exit 1 when not decisive" 'sys.exit(0 if is_decisive else 1)' 'sys.exit(0 if valid else 1)'
-mutate "exit always 0" "M14 exit 0 only when decisive" 'sys.exit(0 if is_decisive else 1)' 'sys.exit(0)'
+mutate "exit always 0" "M14 exit 1 when not decisive" 'sys.exit(0 if is_decisive else 1)' 'sys.exit(0)'
 mutate "owner note dropped" "owner other than engineering" 'if dec.get("owner") not in (None, "engineering"):' 'if False:'
 # --- data
 mutate "data command in wrong cwd" "data cmd runs in the decision root" 'p = subprocess.Popen(["bash", "-c", check["cmd"]], cwd=cwd,' 'p = subprocess.Popen(["bash", "-c", check["cmd"]], cwd="/",'

@@ -668,7 +668,6 @@ def main():
                 mutant_caught[(cid, name)] = caught
                 lines.append(f"| {oid} | {cid} | {lab} | VIOLATED:{cell(name)} | {cell(result)} | {states or ''} | "
                              f"{'yes' if caught else '**NO**'} |")
-                ok_all &= caught
             elif "tlc" in chk:
                 t = chk["tlc"]
                 name = t["invariant"]
@@ -692,7 +691,11 @@ def main():
                     continue
                 computed_crit.add(cid)
                 val, err = run_data(dchk, run_root)
-                passed = err is None and OPS[dchk["op"]](val, float(dchk["value"]))
+                try:
+                    thr = float(dchk["value"])
+                except (TypeError, ValueError):
+                    thr = None
+                passed = err is None and thr is not None and OPS[dchk["op"]](val, thr)
                 lines.append(f"| {oid} | {cid} | data `{cell(dchk.get('name', 'query'))}` | {dchk['op']} {dchk['value']} | "
                              f"{cell(err or val)} | | {'yes' if passed else '**NO**'} |")
                 ok_all &= passed
