@@ -5,7 +5,7 @@ For each test file: framework, test case names, and coupling signals (mocks, int
 verification, internal/reflective access) versus boundary signals (HTTP against a server,
 schemas, golden files, property tests). Suggests a tier per file and answers the
 rewrite question per file. Also lists live evaluations in the repo (monitors, SLOs, k6
-offers, metrics emitted).
+scripts, metrics emitted).
 
 Usage:
   list_tests.py PATH [PATH ...] [--for MAIN_PATH] [--format md|json]
@@ -77,7 +77,7 @@ LIVE = [
     ("alert rules", re.compile(r"(alert|rules?|monitor)s?[^/]*\.ya?ml$", re.I)),
     ("k6", re.compile(r"(^|/)k6/|\.k6\.js$|load[-_]?test", re.I)),
 ]
-LIVE_CONTENT = re.compile(r"datadog_monitor|datadog_service_level_objective|\bslo\b|offers\s*:\s*\{|\balert\s*:|query\s*:\s*['\"]?(avg|sum|max|p\d\d)", re.I)
+LIVE_CONTENT = re.compile(r"datadog_monitor|datadog_service_level_objective|\bslo\b|\balert\s*:|query\s*:\s*['\"]?(avg|sum|max|p\d\d)", re.I)
 METRIC = re.compile(r"""(?:counter|timer|gauge|summary|histogram|distributionSummary)\(\s*["']([\w.\-]+)["']""")
 
 

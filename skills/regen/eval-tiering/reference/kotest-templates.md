@@ -17,7 +17,7 @@ test: JUnit skips it silently. `fun x() = runBlocking { list shouldHaveSize 2 }`
 list. Always write `fun x(): Unit = runBlocking { … }` or use a block body. Kotest specs do not
 have this problem.
 
-**Test-hygiene traps** (each was a real review finding on Offers a review):
+**Test-hygiene traps** (each was a real review finding on the example service):
 
 - **Close what you construct.** A client built by hand (not by the DI container) never gets its
   `@PreDestroy`. Close it in `finally`, including on expected-exception paths.
@@ -43,11 +43,11 @@ Every draft starts with a header:
 ## 1. Property test, Kotest spec
 
 ```kotlin
-class CooldownStateProperties : FunSpec({
+class DunningStateProperties : FunSpec({
     test("lifetime count never decreases") {
-        checkAll(arbOfferState().orNull(), Arb.instant(), Arb.long(1, 86_400).orNull()) { existing, at, window ->
+        checkAll(arbInvoiceState().orNull(), Arb.instant(), Arb.long(1, 86_400).orNull()) { existing, at, window ->
             val next = computeNewState(existing, "p", "o", at, window?.let(Duration::ofSeconds))
-            next.returnedLifetime shouldBeGreaterThanOrEqual (existing?.returnedLifetime ?: 0)
+            next.attemptsLifetime shouldBeGreaterThanOrEqual (existing?.attemptsLifetime ?: 0)
         }
     }
 })
@@ -56,12 +56,12 @@ class CooldownStateProperties : FunSpec({
 ## 2. Property test, JUnit 5 runner
 
 ```kotlin
-class CooldownStatePropertiesTest {
+class DunningStatePropertiesTest {
     @Test
     fun `lifetime count never decreases`(): Unit = runBlocking {
-        checkAll(arbOfferState().orNull(), Arb.instant()) { existing, at ->
+        checkAll(arbInvoiceState().orNull(), Arb.instant()) { existing, at ->
             val next = computeNewState(existing, "p", "o", at, null)
-            next.returnedLifetime shouldBeGreaterThanOrEqual (existing?.returnedLifetime ?: 0)
+            next.attemptsLifetime shouldBeGreaterThanOrEqual (existing?.attemptsLifetime ?: 0)
         }
     }
 }
@@ -77,7 +77,7 @@ what an embedded server cannot: drop a connection mid-request, or stall past a t
 `examples/RawHttpStub.kt`.
 
 ```kotlin
-class VendorWireContractTest {
+class GatewayWireContractTest {
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
     private lateinit var server: HttpServer
 
@@ -90,10 +90,10 @@ class VendorWireContractTest {
     @AfterEach fun stop() = server.stop(0)
 
     @Test
-    fun `vendor 401 or 403 is an auth rejection, not an outage`(): Unit = runBlocking {
+    fun `gateway 401 or 403 is an auth rejection, not an outage`(): Unit = runBlocking {
         for (status in listOf(401, 403)) {
             respondWith(status)
-            shouldThrow<VendorAuthRejectedException> { client().fetchOffersByTriggers(release, listOf("t.v1"), "p", "k") }
+            shouldThrow<GatewayAuthRejectedException> { client().chargeInvoices(rateCard, listOf("inv-1"), "c", "k") }
         }
     }
 }
@@ -106,13 +106,13 @@ code under test.
 
 ```kotlin
 @Test
-fun `cooldown row round-trips every field, including null timestamps`() { /* write, read, compare */ }
+fun `dunning row round-trips every field, including null timestamps`() { /* write, read, compare */ }
 ```
 
 ## 5. Config assertion (fitness function for a scar value)
 
 Assert on the **declared** default in the packaged config file. Do not boot a context or resolve
-the environment: `${VENDOR_X:30000}` resolves to whatever `VENDOR_X` is on the test machine, so an
+the environment: `${GATEWAY_X:30000}` resolves to whatever `GATEWAY_X` is on the test machine, so an
 env var can mask or fake the default. Give it the provenance header from
 `architecture-constraints` (it is a fitness function).
 
@@ -127,11 +127,11 @@ private fun shippedDefault(key: String): Long {
 
 @Test
 fun `pool idle timeout is positive and below the LB idle timeout`() {
-    shippedDefault("offers.vendor.pool-idle-timeout-ms") shouldBeInRange 1L..59_999L
+    shippedDefault("payments.gateway.pool-idle-timeout-ms") shouldBeInRange 1L..59_999L
 }
 ```
 
-Check it with the override set: `VENDOR_X=0 ./gradlew test --tests '*ConfigConstraintsTest'` must still pass.
+Check it with the override set: `GATEWAY_X=0 ./gradlew test --tests '*ConfigConstraintsTest'` must still pass.
 
 ## 6. Boundary-biased generators
 
@@ -161,15 +161,15 @@ fun `a window closes exactly at its end`(): Unit = runBlocking {
 When two components must agree, for example a writer and a reader or a filter and a recorder,
 drive them together the way production does. Compare the result with a short model of the
 **product rule**, written without reference to the code. This was the strongest test in the
-Offers run: it caught bugs in both components, including two boundary bugs every example
+example run: it caught bugs in both components, including two boundary bugs every example
 test missed.
 
 ```kotlin
-/** Evaluate at each time; record when shown, like /evaluate → RecordDecision. */
+/** Evaluate at each time; record when sent, like /charge → RecordPayment. */
 private fun shown(rules: Rules, times: List<Instant>): List<Instant> {
-    var state: OfferState? = null
+    var state: InvoiceState? = null
     return times.filter { at ->
-        val show = CooldownFilter.apply(listOf(offer(rules)), state?.let { mapOf("o" to it) } ?: emptyMap(), at).isNotEmpty()
+        val show = DunningFilter.apply(listOf(notice(rules)), state?.let { mapOf("o" to it) } ?: emptyMap(), at).isNotEmpty()
         if (show) state = computeNewState(state, "p", "o", at, rules.window)
         show
     }
@@ -179,7 +179,7 @@ private fun shown(rules: Rules, times: List<Instant>): List<Instant> {
 private fun expected(rules: Rules, times: List<Instant>): List<Instant> { /* ~15 lines */ }
 
 @Test
-fun `the offer is shown exactly when the rules allow`(): Unit = runBlocking {
+fun `the dunning notice is sent exactly when the rules allow`(): Unit = runBlocking {
     checkAll(arbRules(), arbTimes()) { r, times -> shown(r, times) shouldBe expected(r, times) }
 }
 ```

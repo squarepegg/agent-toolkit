@@ -23,6 +23,11 @@ FORBIDDEN = [
     "gra" + "ce_",
     "for" + "tis",
     "pass" + "port",
+    # Domain terms the examples must not use: they are one invented payments case.
+    "offer" + "s",
+    "level" + "_up",
+    "player" + "id",
+    "fetch" + "package",
 ]
 
 PATH_SEGMENTS = {"reference", "examples", "scripts", "templates", "_shared"}

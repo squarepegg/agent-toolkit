@@ -45,7 +45,7 @@ case("clamp", lambda: ns["clamp"](-3) == 0)
 case("vacuous", lambda: True)
 out = ['<testsuite name="SuiteSpec">']
 for n, ok in cases:
-    out.append(f'<testcase classname="com.acme.CooldownSpec" name={quoteattr(n)}>' + ("" if ok else "<failure message='x'/>") + "</testcase>")
+    out.append(f'<testcase classname="com.acme.DunningSpec" name={quoteattr(n)}>' + ("" if ok else "<failure message='x'/>") + "</testcase>")
 out.append("</testsuite>")
 pathlib.Path("results").mkdir(exist_ok=True)
 pathlib.Path("results/TEST-x.xml").write_text("\\n".join(out))
@@ -83,9 +83,9 @@ class Run(Base):
         self.assertEqual(p.returncode, 0, p.stderr)
         out = {o["mutant"]: o for o in json.loads(p.stdout)["outcomes"]}
         self.assertEqual(out["boundary"]["result"], "killed")
-        self.assertEqual(out["boundary"]["killed_by"], ["CooldownSpec › boundary"])
+        self.assertEqual(out["boundary"]["killed_by"], ["DunningSpec › boundary"])
         self.assertEqual(out["clamp-floor"]["result"], "killed")
-        self.assertEqual(out["clamp-floor"]["killed_by"], ["CooldownSpec › clamp"])
+        self.assertEqual(out["clamp-floor"]["killed_by"], ["DunningSpec › clamp"])
         self.assertEqual(out["equivalent"]["result"], "survived")
         self.assertEqual(out["equivalent"]["killed_by"], [])
         self.assertEqual((self.dir / "source.py").read_text(), SOURCE)
@@ -107,19 +107,19 @@ class Run(Base):
 
     def test_watch_lists_tests_that_killed_nothing(self):
         p = self.mutate([self.m("boundary", "now < last + window", "now <= last + window")],
-                        "--watch", "Cooldown")
+                        "--watch", "Dunning")
         data = json.loads(p.stdout)
         self.assertEqual(data["watched_killed_nothing"],
-                         ["CooldownSpec › clamp", "CooldownSpec › inside", "CooldownSpec › vacuous"])
+                         ["DunningSpec › clamp", "DunningSpec › inside", "DunningSpec › vacuous"])
 
     def test_markdown_output(self):
         p = self.mutate([self.m("boundary", "now < last + window", "now <= last + window"),
                          self.m("equivalent", "def allowed(now, last, window):", "def allowed(now, last, window,):")],
                         "--watch", "vacuous", fmt="md")
         self.assertIn("1 of 2 mutants killed", p.stdout)
-        self.assertIn("| boundary | killed | CooldownSpec › boundary |", p.stdout)
+        self.assertIn("| boundary | killed | DunningSpec › boundary |", p.stdout)
         self.assertIn("| equivalent | survived | - |", p.stdout)
-        self.assertIn("that killed no mutant: CooldownSpec › vacuous", p.stdout)
+        self.assertIn("that killed no mutant: DunningSpec › vacuous", p.stdout)
 
     def test_baseline_failure_aborts_without_mutating(self):
         fx.write(self.dir, "source.py", SOURCE.replace("max(0, x)", "max(5, x)"))

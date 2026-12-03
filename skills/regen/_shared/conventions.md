@@ -32,7 +32,7 @@ All paths are relative to the root of the repo being analysed.
 Proposed source files sit under `docs/phoenix/proposals/` until the user moves them. They are
 never placed in `src/` without confirmation, so they cannot break the build.
 
-**Check `git check-ignore docs/`.** Some repos gitignore `docs/` (Offers does: design
+**Check `git check-ignore docs/`.** Some repos gitignore `docs/` (the example service does: design
 docs live on author machines). Then reports stay local, which is fine. But:
 - a citation to `docs/...` resolves only on that machine, so say so in the report's
   limitations;
@@ -63,7 +63,7 @@ rule done:
    missed resets, dropped branches and dropped fields. Random inputs rarely land exactly on a
    boundary, so property generators must be biased towards edges
    (`eval-tiering/reference/kotest-templates.md` §6). Without that bias, a boundary bug survived
-   every property in the Offers run.
+   every property in the example run.
 4. **Check the suite runs where it matters.** A test that skips when Docker, a sibling repo or a
    credential is missing passes CI having tested nothing. See `eval-tiering/reference/ci-signal.md`.
 5. **Check the behaviour is switched on where it matters.** Green tests prove the code works
@@ -71,8 +71,8 @@ rule done:
    default is blank) can be off in every environment. Read the deployed config where it lives in
    git (gitops values). Checking a running pod, or the data the feature should write, goes beyond
    hard rule 4: propose it, and run it only with the user's approval, read-only. In the
-   Offers run, cooldown recording had never run in dev or prod: one unset env var, an
-   empty table, and every cooldown test green.
+   example run, dunning recording had never run in dev or prod: one unset env var, an
+   empty table, and every dunning test green.
 6. **Report the kill table** (mutant → result → killed by), including what the old tests missed.
    That column is the evidence the drafts add value.
 

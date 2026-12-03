@@ -9,8 +9,8 @@ Usage:
             [--timeout SECONDS] [--no-baseline] [--format md|json] -- COMMAND ...
 
 MUTANTS.json is a list of objects:
-  {"name": "F1 cooldown boundary < to <=",
-   "file": "path/to/CooldownFilter.kt",
+  {"name": "F1 dunning boundary < to <=",
+   "file": "path/to/DunningFilter.kt",
    "old":  "return now < lastReturned.plus(window)",
    "new":  "return now <= lastReturned.plus(window)"}
 

@@ -15,7 +15,7 @@ import _fixtures as fx  # noqa: E402
 sys.path.insert(0, str(fx.SHARED))
 import module_facts  # noqa: E402
 
-PKG_DIR = "src/main/kotlin/com/acme/offers"
+PKG_DIR = "src/main/kotlin/com/acme/invoices"
 
 FILES = {
     "build.gradle.kts": (
@@ -24,31 +24,31 @@ FILES = {
         '    testImplementation("io.kotest:kotest-runner:5")\n'
         '    api("com.acme:shared:1.0")\n'
         "}\n"),
-    f"{PKG_DIR}/OfferRepository.kt": """package com.acme.offers
+    f"{PKG_DIR}/InvoiceRepository.kt": """package com.acme.invoices
 
 import com.acme.shared.Clock
 import io.micronaut.http.HttpRequest
 
 // a comment line that does not count toward LOC
-interface OfferRepository {
+interface InvoiceRepository {
     fun find(id: String): String?
 }
 
-class SqlOfferRepository : OfferRepository {
+class SqlInvoiceRepository : InvoiceRepository {
     override fun find(id: String): String? = null
 
     fun save(id: String) {
-        db.execute("INSERT INTO offers (id) VALUES (?)", id)
+        db.execute("INSERT INTO invoices (id) VALUES (?)", id)
     }
 }
 """,
-    f"{PKG_DIR}/OfferService.kt": """package com.acme.offers
+    f"{PKG_DIR}/InvoiceService.kt": """package com.acme.invoices
 
 const val READ_TIMEOUT_MS = 30000
 
-class OfferService(private val repo: OfferRepository) {
+class InvoiceService(private val repo: InvoiceRepository) {
     fun grant(id: String) {
-        val v = HttpRequest.POST("/api/v2/offers", id)
+        val v = HttpRequest.POST("/api/v2/invoices", id)
         repo.find(id)
     }
 }
@@ -57,28 +57,28 @@ fun helperFunction(x: Int) = x
 """,
     "src/main/kotlin/com/acme/other/Billing.kt": """package com.acme.other
 
-import com.acme.offers.OfferService
+import com.acme.invoices.InvoiceService
 
-class Billing(val s: OfferService, val repo: Any) {
+class Billing(val s: InvoiceService, val repo: Any) {
     fun run() {
-        db.execute("UPDATE offers SET x = 1")
+        db.execute("UPDATE invoices SET x = 1")
         repo.save("1")
     }
 }
 """,
-    "src/test/kotlin/com/acme/offers/OfferServiceTest.kt": """package com.acme.offers
+    "src/test/kotlin/com/acme/invoices/InvoiceServiceTest.kt": """package com.acme.invoices
 
 import io.mockk.mockk
 
 @MicronautTest
-class OfferServiceTest {
-    val repo = mockk<OfferRepository>()
-    val impl = object : OfferRepository { override fun find(id: String) = null }
+class InvoiceServiceTest {
+    val repo = mockk<InvoiceRepository>()
+    val impl = object : InvoiceRepository { override fun find(id: String) = null }
 }
 """,
     "src/test/kotlin/com/acme/unrelated/OtherTest.kt": """package com.acme.unrelated
 
-class OtherTest { val x = "OfferRepository" }
+class OtherTest { val x = "InvoiceRepository" }
 """,
     "api/openapi.yaml": "openapi: 3.0.0\n",
 }
@@ -137,53 +137,53 @@ class KotlinModule(unittest.TestCase):
 
     def test_size_and_packages(self):
         self.assertEqual(self.f["files"], 2)
-        self.assertEqual(self.f["packages"], ["com.acme.offers"])
+        self.assertEqual(self.f["packages"], ["com.acme.invoices"])
         # non-blank, non-comment lines
-        self.assertEqual(self.f["loc_by_file"][f"{PKG_DIR}/OfferRepository.kt"], 12)
-        self.assertEqual(self.f["loc_by_file"][f"{PKG_DIR}/OfferService.kt"], 9)
+        self.assertEqual(self.f["loc_by_file"][f"{PKG_DIR}/InvoiceRepository.kt"], 12)
+        self.assertEqual(self.f["loc_by_file"][f"{PKG_DIR}/InvoiceService.kt"], 9)
         self.assertEqual(self.f["loc_total"], 21)
 
     def test_declarations(self):
         kinds = {d["name"]: d["kind"] for d in self.f["declarations"]}
-        self.assertEqual(kinds, {"OfferRepository": "interface", "SqlOfferRepository": "class",
-                                 "OfferService": "class", "helperFunction": "top-level fun"})
+        self.assertEqual(kinds, {"InvoiceRepository": "interface", "SqlInvoiceRepository": "class",
+                                 "InvoiceService": "class", "helperFunction": "top-level fun"})
 
     def test_usage_counts(self):
-        repo = self.decl("OfferRepository")
-        self.assertEqual(repo["refs_main_outside_file"], 1)   # OfferService.kt
+        repo = self.decl("InvoiceRepository")
+        self.assertEqual(repo["refs_main_outside_file"], 1)   # InvoiceService.kt
         self.assertEqual(repo["refs_test_files"], 2)          # both tests mention the name
-        svc = self.decl("OfferService")
+        svc = self.decl("InvoiceService")
         self.assertEqual(svc["refs_main_outside_file"], 1)    # Billing.kt
         self.assertEqual(self.decl("helperFunction")["refs_main_outside_file"], 0)
 
     def test_interface_implementations(self):
-        repo = self.decl("OfferRepository")
-        self.assertEqual(repo["impls_main"], ["SqlOfferRepository (OfferRepository.kt)"])
-        self.assertEqual(repo["impls_test"], ["<anonymous> (OfferServiceTest.kt)"])
-        self.assertNotIn("impls_main", self.decl("OfferService"))
+        repo = self.decl("InvoiceRepository")
+        self.assertEqual(repo["impls_main"], ["SqlInvoiceRepository (InvoiceRepository.kt)"])
+        self.assertEqual(repo["impls_test"], ["<anonymous> (InvoiceServiceTest.kt)"])
+        self.assertNotIn("impls_main", self.decl("InvoiceService"))
 
     def test_imports_and_fan_in(self):
         self.assertEqual(self.f["imports_out_external"], {"com.acme.shared": 1, "io.micronaut.http": 1})
         self.assertEqual(self.f["imports_out_internal"], {})
-        self.assertEqual(self.f["fan_in"], {"com.acme.other": ["OfferService"]})
+        self.assertEqual(self.f["fan_in"], {"com.acme.other": ["InvoiceService"]})
 
     def test_write_sites_and_shared_writers(self):
         sites = {(w["kind"], w["target"], w["in_function"]) for w in self.f["write_sites"]}
-        self.assertEqual(sites, {("sql-write", "offers", "save"), ("outbound-mutation", "", "grant")})
-        self.assertEqual(self.f["shared_writers"], {"offers": ["src/main/kotlin/com/acme/other/Billing.kt"]})
+        self.assertEqual(sites, {("sql-write", "invoices", "save"), ("outbound-mutation", "", "grant")})
+        self.assertEqual(self.f["shared_writers"], {"invoices": ["src/main/kotlin/com/acme/other/Billing.kt"]})
         self.assertEqual(self.f["write_api_callers"], {"save": ["src/main/kotlin/com/acme/other/Billing.kt"]})
 
     def test_contracts_and_versioned_paths(self):
         self.assertEqual(self.f["contract_artifacts"], ["api/openapi.yaml"])
-        self.assertEqual(self.f["versioned_paths"], ['"/api/v2/offers"'])
+        self.assertEqual(self.f["versioned_paths"], ['"/api/v2/invoices"'])
 
     def test_tests_filtered_by_package_and_classified(self):
         (t,) = self.f["tests"]  # OtherTest mentions the name but is in another package
-        self.assertEqual(t["file"], "src/test/kotlin/com/acme/offers/OfferServiceTest.kt")
+        self.assertEqual(t["file"], "src/test/kotlin/com/acme/invoices/InvoiceServiceTest.kt")
         self.assertTrue(t["heavy"])
         self.assertFalse(t["property"])
-        self.assertEqual(t["refs"], ["OfferRepository"])
-        # `io.mockk.mockk` (two word matches) plus `mockk<OfferRepository>`
+        self.assertEqual(t["refs"], ["InvoiceRepository"])
+        # `io.mockk.mockk` (two word matches) plus `mockk<InvoiceRepository>`
         self.assertEqual(t["mocks"], 3)
 
     def test_scar_candidates_counted_without_tracing(self):
@@ -199,8 +199,8 @@ class KotlinModule(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         out = p.stdout
         self.assertIn("- files: 2, LOC (non-blank, non-comment): 21", out)
-        self.assertIn("| OfferRepository | interface | OfferRepository.kt | 1 | 2 | 1/1: SqlOfferRepository (OfferRepository.kt) |", out)
-        self.assertIn("- offers: src/main/kotlin/com/acme/other/Billing.kt", out)
+        self.assertIn("| InvoiceRepository | interface | InvoiceRepository.kt | 1 | 2 | 1/1: SqlInvoiceRepository (InvoiceRepository.kt) |", out)
+        self.assertIn("- invoices: src/main/kotlin/com/acme/other/Billing.kt", out)
         self.assertIn("## Tests referencing target", out)
 
 

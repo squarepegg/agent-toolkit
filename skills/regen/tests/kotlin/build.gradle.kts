@@ -13,7 +13,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("io.kotest:kotest-assertions-core-jvm:5.9.1")
     testImplementation("com.tngtech.archunit:archunit:1.4.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0") // runBlocking in VendorWireContractTest
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0") // runBlocking in GatewayWireContractTest
     // ArchitectureConstraintsTest references io.micronaut.http.client.HttpClient (a rule target);
     // ConfigConstraintsTest uses Micronaut's YamlPropertySourceLoader.
     testImplementation(platform("io.micronaut.platform:micronaut-platform:4.7.6"))
@@ -30,7 +30,7 @@ kotlin {
 }
 
 // The shipped examples are compiled as-is, as test sources. Each skill's examples dir is a source root.
-// They refer to production classes of a fictional Offers service; src/main holds tiny stand-ins (test scaffolding only).
+// They refer to production classes of a fictional Payments service; src/main holds tiny stand-ins (test scaffolding only).
 sourceSets {
     test {
         kotlin.srcDir("../../architecture-constraints/examples")

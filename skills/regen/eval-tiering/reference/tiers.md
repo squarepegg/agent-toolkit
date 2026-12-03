@@ -37,7 +37,7 @@ Summarise as: *N of M cases state a requirement that survives a rewrite.*
 - Fail for one reason only.
 - Cite the source: audit row, ADR, PR, doc line.
 - Prefer properties over examples when a rule is universal (`retries ≤ maxRetries` for all
-  failure sequences; `computeNewState` never decreases `returnedLifetime`).
+  failure sequences; `computeNewState` never decreases `attemptsLifetime`).
 
 ## Live gaps
 

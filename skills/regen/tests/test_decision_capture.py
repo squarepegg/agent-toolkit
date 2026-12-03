@@ -18,7 +18,7 @@ DC = fx.REGEN / "decision-capture"
 NEW = DC / "scripts" / "new_decision.py"
 HOOK = DC / "scripts" / "commit-msg"
 INSTALL = DC / "scripts" / "install_hook.sh"
-EXAMPLE = DC / "examples" / "0004-send-only-triggers-to-vendor.md"
+EXAMPLE = DC / "examples" / "0004-send-only-charges-to-gateway.md"
 
 sys.path.insert(0, str(DC / "scripts"))
 import new_decision  # noqa: E402
@@ -61,12 +61,12 @@ class RepoCase(unittest.TestCase):
 
 class NewDecision(RepoCase):
     def test_empty_repo_starts_at_0001_in_docs_decisions(self):
-        p = self.new("Use Postgres for offers")
+        p = self.new("Use Postgres for invoices")
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertEqual(p.stdout.strip(), "docs/decisions/0001-use-postgres-for-offers.md")
-        self.assertIn("Decision: docs/decisions/0001-use-postgres-for-offers.md", p.stderr)
+        self.assertEqual(p.stdout.strip(), "docs/decisions/0001-use-postgres-for-invoices.md")
+        self.assertIn("Decision: docs/decisions/0001-use-postgres-for-invoices.md", p.stderr)
         text = (self.repo / p.stdout.strip()).read_text()
-        self.assertTrue(text.startswith("# 0001: Use Postgres for offers\n"))
+        self.assertTrue(text.startswith("# 0001: Use Postgres for invoices\n"))
         self.assertIn("- **Status:** Proposed", text)
         self.assertIn(f"- **Date:** {TODAY}", text)
         self.assertIn("- **Deciders:** Dana Decider", text)
@@ -90,7 +90,7 @@ class NewDecision(RepoCase):
         self.assertIn(f"# {TODAY}: Second Thing", (self.repo / p.stdout.strip()).read_text())
 
     def test_slugify(self):
-        self.assertEqual(new_decision.slugify("  Send ONLY triggers -- to Vendor!! "), "send-only-triggers-to-vendor")
+        self.assertEqual(new_decision.slugify("  Send ONLY charges -- to Gateway!! "), "send-only-charges-to-gateway")
         self.assertEqual(new_decision.slugify("a" * 100), "a" * 60)
         self.assertEqual(new_decision.slugify("Ünïcode & symbols"), "n-code-symbols")
 

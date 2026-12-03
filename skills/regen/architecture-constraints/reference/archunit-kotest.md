@@ -19,7 +19,7 @@ the others.
 class ArchitectureConstraints : FunSpec({
     val classes = ClassFileImporter()
         .withImportOption(ImportOption.DoNotIncludeTests())
-        .importPackages("com.example.offers")
+        .importPackages("com.example.payments")
 
     /**
      * @fitness
@@ -30,13 +30,13 @@ class ArchitectureConstraints : FunSpec({
      * Revisit when: ...
      * Regeneration test: yes — ...
      */
-    val onlyRestateWritesCooldown: ArchRule =
-        noClasses().that().resideOutsideOfPackage("com.example.offers.restate..")
-            .and().resideOutsideOfPackage("com.example.offers.database..")
-            .should().dependOnClassesThat().haveSimpleName("OfferStateWriter")
-            .because("cooldown state has a single logical writer (see header)")
+    val onlyWorkflowWritesDunning: ArchRule =
+        noClasses().that().resideOutsideOfPackage("com.example.payments.workflow..")
+            .and().resideOutsideOfPackage("com.example.payments.database..")
+            .should().dependOnClassesThat().haveSimpleName("InvoiceStateWriter")
+            .because("dunning state has a single logical writer (see header)")
 
-    test("only restate writes cooldown state") { onlyRestateWritesCooldown.check(classes) }
+    test("only workflow writes dunning state") { onlyWorkflowWritesDunning.check(classes) }
 })
 ```
 
@@ -46,12 +46,12 @@ class ArchitectureConstraints : FunSpec({
 class ArchitectureConstraintsTest {
     private val classes = ClassFileImporter()
         .withImportOption(ImportOption.DoNotIncludeTests())
-        .importPackages("com.example.offers")
+        .importPackages("com.example.payments")
 
     /** @fitness … header … */
-    private val onlyRestateWritesCooldown: ArchRule = /* as above */
+    private val onlyWorkflowWritesDunning: ArchRule = /* as above */
 
-    @Test fun `only restate writes cooldown state`() = onlyRestateWritesCooldown.check(classes)
+    @Test fun `only workflow writes dunning state`() = onlyWorkflowWritesDunning.check(classes)
 }
 ```
 

@@ -33,7 +33,7 @@ know why?*
    lines, every section present and non-empty.
 4. **Link** by putting the trailer in the commit message:
    ```text
-   Decision: docs/decisions/0004-send-only-triggers-to-vendor.md
+   Decision: docs/decisions/0004-send-only-charges-to-gateway.md
    ```
    A short id also works: `Decision: 0004`.
 5. **Constraints.** If the decision should push back on future changes, fill the `Constraints`
@@ -55,7 +55,7 @@ Find a record's commits with `new_decision.py list`, or
 
 ## Example
 
-See `examples/0004-send-only-triggers-to-vendor.md` (43 lines, passes `check`) for the shape and tone.
+See `examples/0004-send-only-charges-to-gateway.md` (43 lines, passes `check`) for the shape and tone.
 
 Some repos gitignore `docs/`. Then `new` refuses `docs/adr/`, because a record in an ignored
 folder never reaches teammates. Ask the owner for a tracked home: a `decisions/` folder, or
