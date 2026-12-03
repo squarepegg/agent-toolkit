@@ -129,7 +129,7 @@ Cells are runs passed (`k/n`) or, for mutation-score tasks, mean mutants killed 
 | TLC must violate exactly that invariant on it. | tool | `skills/evidence-gated/tests/eval-test.sh` |
 | Every criterion needs a computed check | tool | `skills/evidence-gated/tests/eval-test.sh` |
 | can't be DECISIVE without attack_report and blind_check | tool | `skills/evidence-gated/tests/eval-test.sh` |
-| planted-bug check (each bug must fail its intended test; ~35 min, PAR=6) | gap | tests/planted-bugs.sh is not run by any workflow (about 35 minutes). |
+| planted-bug check (each bug must fail its intended test; ~1.5 h, PAR=6) | gap | tests/planted-bugs.sh is not run by any workflow (about 1.5 hours). |
 | Criteria before options. | gap | Agent behaviour; no outcome task yet. |
 | Product or legal requirements go to their owner. | policy | An ownership rule. |
 | It proves ordering (the criteria existed in HEAD before the run), not honesty | policy | A stated limit. |

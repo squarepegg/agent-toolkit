@@ -56,7 +56,7 @@ export TLA2TOOLS_JAR=$HOME/.local/share/tla/tla2tools-1.7.4.jar   # only for tlc
 git add d.yaml B.tla && git commit -m "register d"                # registration: eval runs on a snapshot of HEAD
 python3 $S/scripts/eval.py d.yaml --out /tmp/d.md                     # exit 0 only if DECISIVE, 1 not decisive, 2 error
 SCREEN_MODEL=<provider/model> $S/scripts/screen.sh d.yaml /tmp/d.md   # required: a cheap model from a different family; no default
-bash $S/tests/eval-test.sh && bash $S/tests/planted-bugs.sh        # self-test (163 cases) and planted-bug check (each bug must fail its intended test; ~35 min, PAR=6)
+bash $S/tests/eval-test.sh && bash $S/tests/planted-bugs.sh        # self-test (164 cases) and planted-bug check (each bug must fail its intended test; ~1.5 h, PAR=6)
 ```
 
 Env: `TLA2TOOLS_JAR` (required only if the file has a `tlc` check or `lint` block; fails fast otherwise), `JOBS` (TLC workers, 4), `EVAL_TLC_TIMEOUT` (900 s). `root:` in the decision file is relative to the file; data commands run there. Needs `pyyaml`.

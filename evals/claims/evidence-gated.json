@@ -35,9 +35,9 @@
   },
   {
    "id": "planted-bugs",
-   "quote": "planted-bug check (each bug must fail its intended test; ~35 min, PAR=6)",
+   "quote": "planted-bug check (each bug must fail its intended test; ~1.5 h, PAR=6)",
    "kind": "gap",
-   "why": "tests/planted-bugs.sh is not run by any workflow (about 35 minutes)."
+   "why": "tests/planted-bugs.sh is not run by any workflow (about 1.5 hours)."
   },
   {
    "id": "criteria-first",
