@@ -49,6 +49,14 @@ Scripts are in `scripts/` next to this file. Call them as `<this-skill-dir>/scri
 7. `python3 <this-skill-dir>/scripts/spec.py lint specs/<topic>.md` until 0 errors. Show the decisions (assumed ones marked),
    fix until the user accepts, then `python3 <this-skill-dir>/scripts/spec.py accept specs/<topic>.md` (sets Status, writes the
    lock with the normative hash and the base commit). Do not accept with open questions; the linter refuses.
+   Then decide, per rule, who guarantees it: tag a requirement or edge case `[always]` or `[never]` when it must hold every
+   time whatever the agent decides (a compliance step, a release step, "never publish from a dirty tree"), or `[judgment]` when
+   the agent may vary. A mandatory rule is code, not a prompt: it needs a command check, and something (CI, a hook, a done-gate
+   check) has to run that command. `python3 <this-skill-dir>/scripts/trace.py specs/<topic>.md [--tests 'tests/**'] [--gates FILE]
+   [--require-tags]` audits it: mandatory rules with no command check or whose command no gate, CI job or hook runs are errors;
+   rules only a manual check covers, `(assumed)` decisions and (with `--tests`) rules no test cites with `@spec R3` are warnings;
+   stale `@spec` cites are errors. Tags do not change the lint, the lock or the hash. Why: an agent that orchestrates its own
+   process will sometimes skip a step; keep the agent on the judgment calls and make the rest deterministic.
 8. Hand off; do not build in this session unless asked:
    ```text
    Build specs/<topic>.md (spec-first skill, phase B).
@@ -100,6 +108,6 @@ size. For a small change, the build and the tests are enough.
 - `doubt-driven-development`: in-flight doubt on one decision; phase C is the end-of-change check.
 - `evidence-gated-decisions`: for design trade-offs surfaced during the interview. It overrides "default first": a hard-to-reverse one gets an options table, no default, and stays open until the owner decides.
 
-Tests: `python3 tests/test_spec_first.py` (unit + determinism), `python3 tests/planted_bugs.py` (each planted
+Tests: `python3 tests/test_spec_first.py` (unit + determinism), `python3 tests/test_trace.py` (trace audit), `python3 tests/planted_bugs.py` (each planted
 bug must be caught by its named test), `python3 evals/run_evals.py` (live agent evals, costs tokens).
 Idea credit: Lorenzo Mazzarotto's write-spec/verify-spec (no code reused; that repo has no license).

@@ -18,5 +18,7 @@ jobs:
       - run: git config --global user.email ci@example.com && git config --global user.name ci
       - name: unit, integration, determinism
         run: uv run --no-project --python ${{ matrix.python }} skills/spec-first/tests/test_spec_first.py
+      - name: trace audit (enforcement, citations, tags)
+        run: uv run --no-project --python ${{ matrix.python }} skills/spec-first/tests/test_trace.py
       - name: planted bugs (each must be caught by its named test)
         run: uv run --no-project --python ${{ matrix.python }} skills/spec-first/tests/planted_bugs.py
