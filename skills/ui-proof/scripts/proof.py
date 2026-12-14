@@ -62,6 +62,7 @@ def rec(phase, name, action):
     if action == "start":
         if os.path.exists(pidf):
             sys.exit(f"proof: recording already running ({pidf})")
+        if os.path.exists(out): os.remove(out)  # a .mov from an earlier run must not satisfy the wait below
         p = subprocess.Popen(["xcrun", "simctl", "io", DEVICE, "recordVideo", "--force", out],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         open(pidf, "w").write(str(p.pid))

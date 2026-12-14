@@ -14,6 +14,7 @@ elif a[:2] == ["simctl", "io"] and a[3] == "screenshot":
 elif a[:2] == ["simctl", "io"] and a[3] == "recordVideo":
     out = a[-1]
     box = []
+    time.sleep(float(__import__("os").environ.get("FAKE_REC_DELAY", "0")))  # a recorder that is slow to create its file
     signal.signal(signal.SIGINT, lambda *_: (box[0].write(b"mov"), box[0].close(), sys.exit(0)))
     box.append(open(out, "wb"))
     time.sleep(30)
@@ -57,7 +58,20 @@ class T(unittest.TestCase):
         # A rerun recaptured before, but the new after failed or was skipped: the old after must not pass.
         self.run_p("shot", "after", "home", png=b"OLD-AFTER")
         self.run_p("shot", "before", "home", png=b"NEW-BEFORE")
+        d = self.env["PROOF_DIR"]  # set the order explicitly: do not depend on filesystem timestamp granularity
+        os.utime(os.path.join(d, "after-home.png"), ns=(1_000_000_000, 1_000_000_000))
+        os.utime(os.path.join(d, "before-home.png"), ns=(2_000_000_000, 2_000_000_000))
         r = self.run_p("check"); self.assertNotEqual(r.returncode, 0); self.assertIn("older than before", r.stderr)
+
+    def test_rec_start_waits_for_the_new_file_not_a_leftover_from_an_earlier_run(self):
+        os.makedirs(self.env["PROOF_DIR"], exist_ok=True)
+        old = os.path.join(self.env["PROOF_DIR"], "before-flow.mov")
+        open(old, "wb").write(b"OLD")
+        self.env["FAKE_REC_DELAY"] = "0.5"
+        r = self.run_p("rec", "before", "flow", "start"); self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotEqual(open(old, "rb").read(), b"OLD")  # returned only after the recorder created its own file
+        self.assertEqual(self.run_p("rec", "before", "flow", "stop").returncode, 0)
+        self.assertEqual(open(old, "rb").read(), b"mov")
 
     def devices_used(self):
         return open(self.env["FAKE_LOG"]).read().split()
@@ -112,7 +126,8 @@ class T(unittest.TestCase):
         self.assertEqual(open(os.path.join(self.env["PROOF_DIR"], "before-flow.mov"), "rb").read(), b"mov")
         self.run_p("rec", "after", "flow", "start"); self.run_p("rec", "after", "flow", "stop")
         # both videos exist now, after == before bytes -> identical failure, not a running failure
-        r = self.run_p("check"); self.assertNotIn("still running", r.stderr)
+        r = self.run_p("check")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("byte-identical", r.stderr); self.assertNotIn("still running", r.stderr)
 
 
 if __name__ == "__main__":

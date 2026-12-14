@@ -437,6 +437,12 @@ class Ledger(unittest.TestCase):
         for s in ("model not pinned", "missing", "duplicate run", "primary checks not graded"):
             self.assertIn(s, probs)
 
+    def test_extension_path_in_the_model_is_reported(self):
+        rows = _rows("property-tests", {"none": 0, "skill": 5, "control": 0})
+        rows[0]["model"] = json.dumps(["-e", "/home/u/ext", "--model", "p/m"])
+        self.write(rows)
+        self.assertIn("local extension path", " ".join(V.validate_ledger()))
+
     def test_same_run_index_under_two_models_is_not_a_duplicate(self):
         a = _rows("property-tests", {"none": 0, "skill": 5, "control": 0}, model='["--model","p/a"]')
         b = _rows("property-tests", {"none": 0, "skill": 5, "control": 0}, model='["--model","p/b"]')
