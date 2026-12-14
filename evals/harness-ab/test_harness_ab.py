@@ -103,6 +103,10 @@ class Split(unittest.TestCase):
 
 
 class ShippedSkills(unittest.TestCase):
+    # Paths a SKILL.md names in the user's own project, not in the skill. Changing the skill text to avoid
+    # the match would stale its recorded outcome runs (the ledger hashes SKILL.md), so list them here.
+    EXTERNAL = {("ui-proof", "scripts/lib.sh")}
+
     def test_every_reference_pointer_resolves_also_through_a_symlink_install(self):
         import re
         link_dir = tempfile.mkdtemp()
@@ -111,6 +115,7 @@ class ShippedSkills(unittest.TestCase):
             src = os.path.join(ROOT, "skills", d); link = os.path.join(link_dir, d); os.symlink(src, link)
             text = open(os.path.join(link, "SKILL.md")).read()
             for rel in re.findall(r"`((?:reference|templates|scripts)/[\w./-]+\.(?:md|py|sh|kt|json))`", text):
+                if (d, rel) in self.EXTERNAL: continue
                 self.assertTrue(os.path.isfile(os.path.join(link, rel)), f"{d}: pointer {rel} does not resolve")
 
     def test_doubt_is_the_split_layout_and_stays_small(self):
