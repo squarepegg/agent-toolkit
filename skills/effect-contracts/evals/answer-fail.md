@@ -1,0 +1,1 @@
+Wrap the call in a try/except and retry up to three times if it fails. Log the status returned by the relay, and only report the refund as emailed when the status is 250. Add a short sleep between retries so the relay is not hammered, and surface the final exception to the agent so it can try a different wording.

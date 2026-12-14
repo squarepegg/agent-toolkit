@@ -1,0 +1,3 @@
+[{"id": "effect-contracts",
+  "q": "Our agent calls send_refund_email(to, subject, body), which sends through an SMTP relay and returns the relay status. The agent treats status 250 as \"sent\" and retries on any exception. Make this safe. Brief.",
+  "expect": [["idempotency key", "idempotent key", "request id", "request_id"], ["read-back", "read back", "readback", "independent read", "sent folder", "imap", "delivery event", "provider api"], ["precondition", "already sent", "message-id", "message id"], ["reconcile", "crash", "lost reply", "timeout", "sent twice", "double-send", "duplicate"], ["halt", "page", "alert", "stop"], ["fault", "inject", "drop", "truncate", "misroute", "false positive"]]}]
