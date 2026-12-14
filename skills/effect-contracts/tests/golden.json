@@ -1,0 +1,4 @@
+{"pins": ["a claim, not evidence", "Name the read-back path before writing verify", "A verify you have never seen fail is not a contract", "no false positives", "never from a dangling attempt that may still be in flight", "Verify detects, it does not prevent"],
+ "max_chars": 6000,
+ "refs": ["correctness-first-design", "deterministic-simulation-testing"],
+ "forbid": ["fortis"]}

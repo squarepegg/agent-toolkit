@@ -14,6 +14,7 @@ Personal collection of agent skills, small utilities and benchmarks.
 | `skills/property-tests` | Property tests from examples: the dumbest implementation that passes your tests, then round-trip / invariant / idempotence / oracle / metamorphic properties. |
 | `skills/tests-as-data` | Tests as data for agent-written code: tables, scenario DSLs, golden/approval tests and evals as small human-readable files run by a frozen runner; red-first TDD, determinism rules, and `scripts/guard.py`, which fails a diff that touches test data or the runner in a task that should not. Tests: `tests/test_tests_as_data.py`. |
 | `skills/spec-first` | Interview the user into a checkable spec (code first, one decision at a time, defaults marked assumed), then verify the change with a fresh reviewer that sees only spec + diff + raw output; scripts decide PASS / FAIL / NOT CHECKED. Tests: `tests/test_spec_first.py`, `tests/planted_bugs.py`; live evals: `evals/run_evals.py`. |
+| `skills/effect-contracts` | Effect contracts for agent write tools: effect class, idempotency key, precondition, before snapshot, independent read-back verify, reconcile, then a fault matrix that proves it (clean passes, each bug halts, unguarded retry shown silently wrong). Python library `agent-effects` or by hand. |
 | `skills/code-review` | Risk-triage a change into tiers T0-T3 with deterministic rules (impact, boundary, detectability, recovery), then two-axis review with a finder/verifier split, evidence-gated findings, union of repeated runs and a pass-count gate. Scripts, planted-defect corpus and a mutation check. |
 | `skills/done-gate` | Make "done" require proof in Claude Code, omp and Pi: a Stop hook (the `session_stop` extension event under omp, `agent_before_settle` under Pi) runs the repo's real checks on unproven trees and blocks on any non-zero exit; a PostToolUse hook feeds per-edit lint failures back; bounded block budget, loud stand-down on no progress, advisory mode, ignore globs, trusted-config rule. `detect.py` drafts a repo's checks from AGENTS.md/CLAUDE.md, `scripts/*.sh` and manifests (`--trial` times them); `install.py` registers the hooks (`--harness omp|pi` installs the extension in `scripts/omp_extension.ts` or `scripts/pi_extension.ts`). Tests: `tests/test_done_gate.py`, `tests/test_detect.py`, `tests/omp_extension.test.ts` and `tests/pi_extension.test.ts` (need bun); mutation check: `tests/planted_bugs.py`. |
 | `skills/regen` | Six Phoenix-style skills for mature code: implementation-memory audit, eval tiering, deletion test, architecture constraints, decision capture, compaction pass. Link the ones you use. |
@@ -33,6 +34,7 @@ ln -s "$PWD/skills/spec-first"         ~/.agents/skills/spec-first
 ln -s "$PWD/skills/correctness-first"  ~/.agents/skills/correctness-first-design
 ln -s "$PWD/skills/property-tests"     ~/.agents/skills/property-tests-from-examples
 ln -s "$PWD/skills/tests-as-data"      ~/.agents/skills/tests-as-data
+ln -s "$PWD/skills/effect-contracts"  ~/.agents/skills/effect-contracts
 ln -s "$PWD/skills/code-review"        ~/.agents/skills/code-review
 ln -s "$PWD/skills/done-gate"          ~/.agents/skills/done-gate
 
