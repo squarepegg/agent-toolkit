@@ -9,6 +9,8 @@ import task_doubt  # noqa: E402
 import task_dst_doubt  # noqa: E402
 import task_property_tests  # noqa: E402
 import task_spec_first  # noqa: E402
+import task_ui_proof  # noqa: E402
+import task_ui_proof_flow  # noqa: E402
 
 TASKS = {
     "dst": task_dst_doubt.DST,
@@ -16,4 +18,6 @@ TASKS = {
     "property-tests": task_property_tests.TASK,
     "correctness-first": task_correctness_first.TASK,
     "spec-first": task_spec_first.TASK,
+    "ui-proof": task_ui_proof.TASK,
+    "ui-proof-flow": task_ui_proof_flow.TASK,
 }

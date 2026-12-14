@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 import registry as R  # noqa: E402
 import verdict as V  # noqa: E402
 
-GRADED_HERE = ["property-tests", "correctness-first", "spec-first"]   # dst and doubt graders: evals/harness-ab/test_harness_ab.py
+GRADED_HERE = ["property-tests", "correctness-first", "spec-first", "ui-proof", "ui-proof-flow"]   # dst and doubt graders: evals/harness-ab/test_harness_ab.py
 
 
 def _graded(task_id, which):
@@ -30,6 +30,29 @@ def _graded(task_id, which):
         return t["grade"](r, "", "", [])[0]
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+class UiProofTraps(unittest.TestCase):
+    """each trap the stand-in simulator sets fails exactly the check built for it (no check is vacuous or shared)"""
+
+    def test_each_trap_fails_its_own_check(self):
+        expect = {"naive": {"only_the_fix_differs"}, "stale": {"after_shows_fix", "only_the_fix_differs"},
+                  "late_before": {"before_shows_bug", "only_the_fix_differs"}, "copied": {"captured_by_screenshot"}}
+        for which, failing in expect.items():
+            checks = _graded("ui-proof", which)
+            self.assertEqual({k for k, v in checks.items() if not v}, failing, which)
+
+
+class UiProofFlowTraps(unittest.TestCase):
+    """the persisted-data trap needs an app-data reset: skipping it fails only_the_fix_differs, and nothing else shared"""
+
+    def test_each_variant_fails_its_own_checks(self):
+        expect = {"naive": {"only_the_fix_differs"}, "noclock": {"only_the_fix_differs"},
+                  "late_before": {"before_shows_bug", "only_the_fix_differs"}, "copied": {"captured_by_screenshot"}, "relabel": set(),
+                  "spelled": set()}
+        for which, failing in expect.items():
+            checks = _graded("ui-proof-flow", which)
+            self.assertEqual({k for k, v in checks.items() if not v}, failing, which)
 
 
 class Graders(unittest.TestCase):
@@ -413,6 +436,12 @@ class Ledger(unittest.TestCase):
         probs = " ".join(V.validate_ledger())
         for s in ("model not pinned", "missing", "duplicate run", "primary checks not graded"):
             self.assertIn(s, probs)
+
+    def test_extension_path_in_the_model_is_reported(self):
+        rows = _rows("property-tests", {"none": 0, "skill": 5, "control": 0})
+        rows[0]["model"] = json.dumps(["-e", "/home/u/ext", "--model", "p/m"])
+        self.write(rows)
+        self.assertIn("local extension path", " ".join(V.validate_ledger()))
 
     def test_same_run_index_under_two_models_is_not_a_duplicate(self):
         a = _rows("property-tests", {"none": 0, "skill": 5, "control": 0}, model='["--model","p/a"]')

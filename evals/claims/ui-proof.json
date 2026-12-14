@@ -1,0 +1,59 @@
+{
+ "skill": "ui-proof",
+ "claims": [
+  {
+   "id": "check-verdict",
+   "quote": "exits 0 only if every `<name>` has both phases, every file is non-empty, and each",
+   "kind": "tool",
+   "by": ["skills/ui-proof/tests/test_ui_proof.py"]
+  },
+  {
+   "id": "recording-running",
+   "quote": "Do not leave a recording running",
+   "kind": "tool",
+   "by": ["skills/ui-proof/tests/test_ui_proof.py"]
+  },
+  {
+   "id": "fixed-status-bar",
+   "quote": "Status bar clock and battery differ per shot.",
+   "kind": "model",
+   "by": ["ui-proof"]
+  },
+  {
+   "id": "relaunch",
+   "quote": "Change the code, rebuild, reset app data the same way, relaunch.",
+   "kind": "model",
+   "by": ["ui-proof"]
+  },
+  {
+   "id": "before-first",
+   "quote": "Never edit or recapture a `before` after the change to make `check` pass",
+   "kind": "model",
+   "by": ["ui-proof"]
+  },
+  {
+   "id": "same-way",
+   "quote": "drive it the same way both times",
+   "kind": "model",
+   "by": ["ui-proof-flow"]
+  },
+  {
+   "id": "reset-app-data",
+   "quote": "Reset before every capture, not only the first.",
+   "kind": "model",
+   "by": ["ui-proof-flow"]
+  },
+  {
+   "id": "look-at-images",
+   "quote": "look at the images yourself before saying it works",
+   "kind": "gap",
+   "why": "Agent behaviour that no grader can see: the outcome task checks what the files contain, not whether the agent opened them."
+  },
+  {
+   "id": "evidence-not-test",
+   "quote": "Output is evidence, not a test.",
+   "kind": "policy",
+   "why": "A convention about where this skill sits next to UI tests, not true or false."
+  }
+ ]
+}

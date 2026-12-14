@@ -1,0 +1,6 @@
+{"pins": ["python3 $P check", "exits 0 only if every `<name>` has both phases", "same bytes", "Never edit or recapture a `before`",
+          "Status bar clock and battery differ per shot", "rebuild, reset app data the same way, relaunch", "Reset before every capture, not only the first",
+          "xcrun simctl uninstall booted <bundle id>", "check --after-only", "Do not leave a recording running"],
+ "max_chars": 4200,
+ "refs": ["tests-as-data"],
+ "forbid": ["Fortis", "CleverTap", "Shopify's internal"]}

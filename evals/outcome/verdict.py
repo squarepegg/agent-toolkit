@@ -238,6 +238,8 @@ def validate_ledger():
                 probs.append(f"{p}:{n}: wrong task or arm")
             if "--model" not in r["model"]:
                 probs.append(f"{p}:{n}: model not pinned")
+            if '"-e"' in r["model"] or '"--extension"' in r["model"]:
+                probs.append(f"{p}:{n}: model carries a local extension path (run.py records only the model id)")
             key = (r["arm"], r["i"], json.dumps(r["hashes"], sort_keys=True), r["model"])
             if key in seen:
                 probs.append(f"{p}:{n}: duplicate run {key[:2]}")
