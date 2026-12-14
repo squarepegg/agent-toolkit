@@ -15,7 +15,7 @@ Skip it for read-only tools and pure functions. Spend it on irreversible or cost
 4. **Precondition**: a fresh read that says it is safe to start ("not already sent", "not already refunded"). Runs on first call only; a retry legitimately sees a changed world.
 5. **Before snapshot**: the smallest JSON-friendly read taken before the write that lets verify check *only the intended change*. Without it you cannot see collateral damage (a missing `WHERE` updating every row).
 6. **Verify**: assert the exact intended post-state, no collateral change, and exactly once. Assertion style: return `None` to pass, raise or return a string saying what differs. "No exception" is not verification.
-7. **Reconcile** (irreversible, compensable): from the world alone, return applied, not applied, or unknown. Say not applied only when provable; half-written state is unknown and goes to a human. After a crash, `applied` lets verify run without re-executing; `not applied` re-executes only after a recorded error, never from a dangling attempt that may still be in flight.
+7. **Reconcile** (irreversible, compensable): from the world alone, return applied, not applied, or unknown. Say not applied only when provable; half-written state is unknown and goes to a human. A timeout is not a failure: the call may still be in flight or queued, so a lookup that finds nothing proves nothing until that window has passed or the remote confirms non-delivery; until then the answer is unknown. After a crash, `applied` lets verify run without re-executing; `not applied` re-executes only after a recorded error, never from a dangling attempt that may still be in flight.
 8. **Violation policy**: halt and alert by default. Compensate automatically only for a compensable effect whose undo you tested.
 
 ## Prove it: the fault matrix
@@ -39,10 +39,10 @@ rt = Runtime(EventLog("run.db"), world=db, alert=page_oncall)
            idempotency_key=lambda a: f"credit:{a.request_id}",
            before=lambda a, db: db.snapshot(),
            verify=verify_credit,        # (a, result, world, before)
-           reconcile=reconcile_credit)  # (a, world, before) -> APPLIED | NOT_APPLIED | "unknown"
+           reconcile=reconcile_credit)  # (a, world, before) -> APPLIED | NOT_APPLIED | anything else = unknown
 def apply_credit(customer_id, amount, request_id): ...
 ```
-Contracts get `a` (the tool's bound arguments as attributes). `precondition(a, world)`, `verify`, `compensate`, `reconcile` pass on `True`/`None` and fail on `False`, a string or an exception. Worked example: `reference/db_credit.py`. By hand, the same steps wrap any tool; log attempted, executed and verified to an append-only store.
+Contracts get `a` (the tool's bound arguments as attributes). `precondition(a, world)` and `verify` pass on `True`/`None` and fail on `False`, a string (the message) or an exception. `reconcile` is different: it returns `APPLIED`, `NOT_APPLIED`, or anything else, which is read as unknown. Worked example: `reference/db_credit.py`. By hand, the same steps wrap any tool; log attempted, executed and verified to an append-only store.
 
 ## Hand-offs
 Invariants and what the system enforces by construction: `correctness-first-design`. Seeded faults and seed sweeps at scale across many calls: `deterministic-simulation-testing`.

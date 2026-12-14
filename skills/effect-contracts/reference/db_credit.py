@@ -24,8 +24,10 @@ def verify_credit(a, result, db, before):
     now = snapshot(db)
     want = dict(before["credits"])
     want[str(a.customer_id)] += a.amount
-    problems = [f"customer {cid}: credit {have}, expected {want[cid]}"       # also catches collateral rows
-                for cid, have in now["credits"].items() if have != want[cid]]
+    # Compare every id seen before or after, so changed, added and deleted rows are all named.
+    problems = [f"customer {cid}: credit {now['credits'].get(cid)}, expected {want.get(cid)}"
+                for cid in sorted(want.keys() | now["credits"].keys())
+                if now["credits"].get(cid) != want.get(cid)]
     rows = [r for r in now["ledger"] if r[0] == a.request_id]
     if rows != [[a.request_id, a.customer_id, a.amount]]:                     # exactly once
         problems.append(f"ledger rows for request: {rows}")
