@@ -86,7 +86,9 @@ def preflight(task_ids):
     dirty = subprocess.run(["git", "status", "--porcelain", "--", *rel], cwd=ROOT, capture_output=True, text=True).stdout
     if dirty.strip():
         raise SystemExit("commit the skill, task and control files first (pre-registration):\n" + dirty)
-    return json.dumps(args), subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    # The model recorded in the ledger is public: keep the model id, drop local extension paths (-e/--extension <path>).
+    public = [a for i, a in enumerate(args) if a not in ("-e", "--extension") and not (i and args[i - 1] in ("-e", "--extension"))]
+    return json.dumps(public), subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
 
 def one(task_id, arm, i, arm_dir, model, head, hashes):

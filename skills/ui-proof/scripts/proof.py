@@ -5,13 +5,24 @@
   proof.py shot PHASE NAME                 screenshot -> DIR/PHASE-NAME.png          PHASE = before | after
   proof.py rec PHASE NAME start|stop       video      -> DIR/PHASE-NAME.mov
   proof.py check [--after-only]            exit 0 only if every NAME has both phases, non-empty, after != before
-Env: PROOF_DIR (default ./.proof), PROOF_DEVICE (UDID; default "booted")."""
+Env: PROOF_DIR (default ./.proof), PROOF_DEVICE (UDID; default: the one `boot NAME` saved in DIR/.device, else "booted")."""
 import hashlib, os, signal, subprocess, sys, time
 
 DIR = os.environ.get("PROOF_DIR", ".proof")
-DEVICE = os.environ.get("PROOF_DEVICE", "booted")
 PHASES = ("before", "after")
 EXTS = (".png", ".mov")
+DEVICE_FILE = os.path.join(DIR, ".device")
+
+
+def _saved_device():
+    try:
+        return open(DEVICE_FILE).read().strip() or "booted"
+    except OSError:
+        return "booted"
+
+
+# `boot NAME` runs in its own process: it saves the UDID so later shot/rec calls hit the same simulator.
+DEVICE = os.environ.get("PROOF_DEVICE") or _saved_device()
 
 
 def simctl(*a, **kw):
@@ -38,6 +49,9 @@ def boot(target):
         if r.returncode and "current state: Booted" not in r.stderr:
             sys.exit(f"proof: boot failed: {r.stderr.strip()}")
         simctl("bootstatus", udid, "-b", capture_output=True)
+        os.makedirs(DIR, exist_ok=True)
+        with open(DEVICE_FILE, "w") as f:
+            f.write(udid)
     simctl("status_bar", DEVICE, "override", "--time", "9:41", "--batteryState", "charged",
            "--batteryLevel", "100", "--cellularBars", "4", "--wifiBars", "3")
     print(DEVICE)
@@ -60,7 +74,12 @@ def rec(phase, name, action):
         if not os.path.exists(pidf):
             sys.exit("proof: no recording running for that phase/name")
         pid = int(open(pidf).read()); os.remove(pidf)
-        os.kill(pid, signal.SIGINT)
+        # Only signal the process if it is still our recorder: the pid may be dead or reused.
+        cmd = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+        if "recordVideo" not in cmd or out not in cmd:
+            sys.exit(f"proof: the recorder (pid {pid}) is no longer running; {out} may be truncated: capture it again")
+        try: os.kill(pid, signal.SIGINT)
+        except ProcessLookupError: sys.exit(f"proof: the recorder (pid {pid}) exited before stop; capture {out} again")
         for _ in range(100):  # simctl finalizes the file after SIGINT
             try: os.kill(pid, 0)
             except ProcessLookupError: break
@@ -93,8 +112,11 @@ def check(after_only):
         for phase, p in ph.items():
             if os.path.getsize(p) == 0: fails.append(f"{os.path.basename(p)}: empty")
             else: rows.append((os.path.basename(p), os.path.getsize(p), sha(p)))
-        if len(ph) == 2 and all(os.path.getsize(p) for p in ph.values()) and sha(ph["before"]) == sha(ph["after"]):
-            fails.append(f"{name}{ext}: after is byte-identical to before (the fix changed nothing visible, or the capture is stale)")
+        if len(ph) == 2 and all(os.path.getsize(p) for p in ph.values()):
+            if sha(ph["before"]) == sha(ph["after"]):
+                fails.append(f"{name}{ext}: after is byte-identical to before (the fix changed nothing visible, or the capture is stale)")
+            elif os.stat(ph["after"]).st_mtime_ns < os.stat(ph["before"]).st_mtime_ns:
+                fails.append(f"{name}{ext}: after is older than before (a stale capture from an earlier run; recapture after)")
     with open(os.path.join(DIR, "EVIDENCE.md"), "w") as f:
         f.write("# UI proof\n\n| file | bytes | sha256 |\n|---|---|---|\n")
         f.writelines(f"| {a} | {b} | {c[:16]} |\n" for a, b, c in rows)
