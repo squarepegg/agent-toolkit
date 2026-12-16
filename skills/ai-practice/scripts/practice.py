@@ -35,7 +35,11 @@ def load_rubric(path):
 def rubric_problems(items):
     out, seen = [], set()
     for i, it in enumerate(items):
-        tag = it.get("id") or "#%d" % i
+        if not isinstance(it, dict):
+            out.append("#%d: item must be an object" % i); continue
+        tag = it.get("id") if isinstance(it.get("id"), str) and it["id"].strip() else "#%d" % i
+        if tag.startswith("#"):
+            out.append("%s: id missing" % tag)
         if tag in seen:
             out.append("%s: duplicate id" % tag)
         seen.add(tag)
@@ -60,8 +64,8 @@ def cmd_rubric(a):
     problems = rubric_problems(items)
     for p in problems:
         print("rubric:", p)
-    by = {t: sum(1 for i in items if i.get("tier") == t) for t in TIERS}
-    unverified = [i["id"] for i in items if i.get("verified") is False]
+    by = {t: sum(1 for i in items if isinstance(i, dict) and i.get("tier") == t) for t in TIERS}
+    unverified = [i.get("id", "#?") for i in items if isinstance(i, dict) and i.get("verified") is False]
     print("%d items; tiers %s; leads (not verified): %s" % (len(items), " ".join("%s=%d" % kv for kv in by.items()), ", ".join(unverified) or "none"))
     return 1 if problems else 0
 
@@ -109,7 +113,13 @@ def review(items, weeks):
                 picks.append((0 if label == "DRIFT" else 1, TIERS.index(it["tier"]), len(picks), it))
         rows.append((it["id"], it["tier"], it["verified"], label, detail))
     picks.sort(key=lambda p: p[:3])
-    return rows, (picks[0][3] if picks else None)
+    if picks:
+        return rows, picks[0][3]
+    # Nothing flagged: still end with one experiment, from a verified tier A-C practice you cannot measure yet, else the best tier.
+    unmeasured = {r[0] for r in rows if r[3] in ("no data", "no baseline")}
+    elig = sorted((it for it in items if it["tier"] != "D" and it["verified"]),
+                  key=lambda it: (0 if it.get("metric") is None or it["id"] in unmeasured else 1, TIERS.index(it["tier"])))
+    return rows, (elig[0] if elig else None)
 
 
 def cmd_review(a):
@@ -128,9 +138,11 @@ def cmd_review(a):
     for id_, tier, ver, label, detail in rows:
         print("%-12s %-30s tier %s%s %s" % (label, id_, tier, "" if ver else " (lead)", detail))
     if exp:
-        print("\nExperiment for next week (%s, tier %s): %s\n  source: %s\n  caveat: %s" % (exp["id"], exp["tier"], exp["experiment"], exp["source"], exp["caveat"]))
+        flagged = any(r[0] == exp["id"] and r[3] in ("DRIFT", "WATCH") for r in rows)
+        print("\nExperiment for next week (%s, tier %s)%s: %s\n  source: %s\n  caveat: %s" % (
+            exp["id"], exp["tier"], "" if flagged else ", nothing flagged so a practice you cannot measure yet", exp["experiment"], exp["source"], exp["caveat"]))
     else:
-        print("\nNo flagged practice. Pick the rubric item whose metric you cannot measure yet and run its experiment.")
+        print("\nNo verified tier A-C practice in this rubric, so no experiment to suggest.")
     return 0
 
 

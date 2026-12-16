@@ -18,7 +18,7 @@ Measure how you work with agents, not only what they produce. Felt progress is a
 
 1. Get weekly counts as JSON (`{"weeks": [{"week": "2026-W48", "metrics": {...}}]}`) from whatever observes your sessions; metric names are in `rubric.json`. Any tool can produce the file; none is required.
 2. `python3 scripts/practice.py review COUNTS.json`: each practice is HOLD, WATCH (worse than your median of up to 8 earlier weeks by at least its floor) or DRIFT (two weeks running), with its tier. Practices with no metric are measured by hand.
-3. It prints exactly one experiment, taken from the worst verified practice of tiers A to C (DRIFT before WATCH, better tier first). Run it for a week; then repeat.
+3. It prints exactly one experiment, taken from the worst verified practice of tiers A to C (DRIFT before WATCH, better tier first); with nothing flagged, a verified A to C practice you cannot measure yet. Run it for a week; then repeat.
 
 ## Learning mode (unfamiliar concept)
 

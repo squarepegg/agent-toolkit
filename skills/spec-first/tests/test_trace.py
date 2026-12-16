@@ -121,6 +121,39 @@ class Trace(unittest.TestCase):
         os.remove(os.path.join(self.repo, "tests", "test_a.py"))
         self.assertIn("names tests/test_a.py, which does not exist", self.run_trace()[1])   # the selector still checks the real file
 
+    def spec_with(self, cmd, cid="C4"):
+        old = {"C4": "`bash scripts/check-old.sh` -> exit 0", "C1": "`bash scripts/check-tag.sh` -> exit 0"}[cid]
+        return SPEC.replace("- R3: [never] A release", "- R3: [judgment] A release").replace(
+            "C3 [R3]: manual: try a dirty publish -> see: it refuses", "C3 [R3]: `bash scripts/check-tag.sh` -> exit 0; stdout contains \"tagged\"").replace(
+            old, "`%s` -> exit 0" % cmd)
+
+    def test_an_interpreter_path_is_not_the_check(self):
+        put(self.repo, "specs/r.md", self.spec_with("/usr/bin/python3 scripts/check-old.py"))
+        self.ci("bash scripts/check-tag.sh", "/usr/bin/python3 scripts/other.py")                   # same interpreter, a different script
+        code, out, _ = self.run_trace()
+        self.assertIn("E1 [always]: C4 is not found", out)
+        self.assertIn("C4: command names scripts/check-old.py, which does not exist", out)           # the script, not the interpreter, is checked
+        put(self.repo, "scripts/check-old.py", "print('ok')"); self.ci("bash scripts/check-tag.sh", "/usr/bin/python3 scripts/check-old.py")
+        self.assertEqual(self.run_trace()[0], 0)
+
+    def test_the_selector_and_arguments_are_part_of_the_command(self):
+        put(self.repo, "specs/r.md", self.spec_with("python -m pytest tests/test_release.py::test_tag")); put(self.repo, "tests/test_release.py", "")
+        self.ci("bash scripts/check-tag.sh", "python -m pytest tests/test_release.py::test_notes")
+        self.assertIn("E1 [always]: C4 is not found", self.run_trace()[1])                           # a different test in the same file
+        self.ci("bash scripts/check-tag.sh", "python -m pytest tests/test_release.py::test_tag -q")  # extra trailing arguments are fine
+        self.assertEqual(self.run_trace()[0], 0)
+
+    def test_done_gate_argv_lists_match_the_command(self):
+        put(self.repo, "specs/r.md", self.spec_with("make verify"))
+        gates = os.path.join(self.tmp.name, "gates.yaml")
+        put(self.tmp.name, "gates.yaml", "checks:\n  - cmd: [make, verify]\n  - cmd: [bash, scripts/check-tag.sh]\n")
+        code, out, _ = self.run_trace("--gates", gates); self.assertEqual(code, 0, out)
+        put(self.tmp.name, "gates.yaml", "checks:\n  - cmd: [make, verify-docs]\n  - cmd: [bash, scripts/check-tag.sh]\n")
+        self.assertIn("E1 [always]: C4 is not found", self.run_trace("--gates", gates)[1])
+        put(self.repo, "specs/r.md", self.spec_with("scripts/check-old.sh"))                          # a single-entry list: [scripts/check-old.sh]
+        put(self.tmp.name, "gates.yaml", "checks:\n  - cmd: [scripts/check-old.sh]\n  - cmd: [bash, scripts/check-tag.sh]\n")
+        self.assertEqual(self.run_trace("--gates", gates)[0], 0)
+
     def test_spec_parse_errors_fail_the_audit(self):
         put(self.repo, "specs/r.md", SPEC.replace("- R4: Old releases stay downloadable", "- R4 Old releases stay downloadable"))
         code, out, _ = self.run_trace()

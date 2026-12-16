@@ -82,6 +82,30 @@ class Review(unittest.TestCase):
         self.assertEqual(self.labels([item(id="n", better="none", floor=None)], weeks("m", [0.3, 0.4]))[0]["n"], "info")
         self.assertEqual(self.labels([it], weeks("m", [0.3, None]))[0]["n"], "no data")
 
+    def test_nothing_flagged_still_ends_with_one_experiment(self):
+        ws = weeks("m", [0.5] * 7)
+        measured = item(id="measured", metric="m", tier="A", experiment="EM")
+        unmeasured = item(id="by-hand", metric=None, better="none", floor=0, tier="B", experiment="EH")
+        rows, exp = pr.review([measured, unmeasured], ws)
+        self.assertEqual(exp["experiment"], "EH")                        # a practice you cannot measure yet comes first
+        _, exp = pr.review([measured], ws); self.assertEqual(exp["experiment"], "EM")   # else the best verified tier
+        _, exp = pr.review([item(tier="D"), item(id="y", verified=False)], ws); self.assertIsNone(exp)
+        with tempfile.TemporaryDirectory() as t:
+            c, r = os.path.join(t, "c.json"), os.path.join(t, "r.json")
+            spit(c, json.dumps({"weeks": ws})); spit(r, json.dumps({"items": [measured, unmeasured]}))
+            code, out, _ = run("review", c, "--file", r)
+            self.assertEqual(code, 0); self.assertIn("Experiment for next week (by-hand", out); self.assertIn("nothing flagged", out)
+
+    def test_item_without_an_id_is_a_problem_not_a_crash(self):
+        noid = item(); noid.pop("id")
+        self.assertTrue(any("id missing" in p for p in pr.rubric_problems([noid])))
+        self.assertTrue(any("must be an object" in p for p in pr.rubric_problems(["x"])))
+        with tempfile.TemporaryDirectory() as t:
+            r, c = os.path.join(t, "r.json"), os.path.join(t, "c.json")
+            spit(r, json.dumps({"items": [dict(noid, verified=False), "x"]})); spit(c, json.dumps({"weeks": weeks("m", [0.5] * 6)}))
+            code, out, err = run("rubric", "--file", r); self.assertEqual(code, 1); self.assertIn("id missing", out)
+            self.assertEqual(run("review", c, "--file", r)[0], 2)
+
     def test_review_refuses_an_invalid_rubric(self):
         with tempfile.TemporaryDirectory() as t:
             f, r = os.path.join(t, "c.json"), os.path.join(t, "r.json")

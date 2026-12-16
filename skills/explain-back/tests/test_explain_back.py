@@ -189,6 +189,31 @@ class Flow(unittest.TestCase):
         code, _, err = run("ingest", "demo", f); self.assertEqual(code, 2); self.assertIn("already has rounds", err)
         self.assertEqual(self.ingest()[0], 0)                                           # init first: a fresh set is fine
 
+    def test_malformed_question_fields_are_problems_not_tracebacks(self):
+        obj = good(); obj["questions"][0]["kind"] = ["concept"]; obj["questions"][1]["evidence"][0]["path"] = ["a.kt"]
+        problems = eb.validate_questions(obj, FILES)
+        self.assertTrue(any("kind must be" in p for p in problems)); self.assertTrue(any("not one of the artifacts" in p for p in problems))
+
+    def test_malformed_grader_replies_are_rejected_with_exit_2(self):
+        self.ingest(); run("ask", "demo"); self.answer(3, "It is linear below the threshold."); run("grade", "demo")
+        f = os.path.join(self.tmp.name, "g.json")
+        ok = self.grades("covered", "linear below the threshold")["grades"]
+        bad = {"null grades": {"grades": None}, "null entry": {"grades": [None] + ok}, "null key": {"grades": [dict(ok[0], key=[None])] + ok[1:]},
+               "key not a list": {"grades": [dict(ok[0], key="x")] + ok[1:]}, "verdict a list": {"grades": [dict(ok[0], key=[{"i": 1, "verdict": ["covered"], "quote": "x"}])] + ok[1:]},
+               "wrong not a list": {"grades": [dict(ok[0], wrong="x")] + ok[1:]}, "null claim": {"grades": [dict(ok[0], wrong=[{"claim": None}])] + ok[1:]}}
+        for name, obj in bad.items():
+            with self.subTest(name):
+                spit(f, json.dumps(obj)); code, _, err = run("ingest-grade", "demo", f)
+                self.assertEqual(code, 2); self.assertNotIn("Traceback", err)
+
+    def test_grader_quotes_are_case_sensitive(self):
+        self.ingest(); run("ask", "demo"); self.answer(3, "linear below the threshold"); run("grade", "demo")
+        f = os.path.join(self.tmp.name, "g.json")
+        spit(f, json.dumps(self.grades("covered", "LINEAR below THE threshold")))
+        code, _, err = run("ingest-grade", "demo", f); self.assertEqual(code, 2); self.assertIn("not in the answer", err)
+        spit(f, json.dumps(self.grades("covered", "linear  below\nthe threshold")))                   # whitespace still fine
+        self.assertEqual(run("ingest-grade", "demo", f)[0], 0)
+
     def test_core_must_be_present_and_boolean(self):
         for name, mutate in (("missing", lambda q: q.pop("core")), ("string", lambda q: q.update(core="false"))):
             with self.subTest(name):
@@ -294,11 +319,12 @@ class Check(unittest.TestCase):
     def big(self, rel="core.kt", n=200):
         spit(os.path.join(self.repo, rel), "line\n" * n)
 
-    def project(self, covered=("core.kt",), passed=True, failed_core=(), root=None):
+    def project(self, covered=("core.kt",), passed=True, failed_core=(), root=None, cited=None):
         import hashlib
         hashes = {p: hashlib.sha256(slurp(os.path.join(self.repo, p)).encode()).hexdigest() for p in covered}
         eb.dump(self.home, "meta.json", {"root": root or self.repo, "paths": list(covered), "hashes": hashes, "pass": 0.7})
-        eb.dump(self.home, "key.json", {"pass": 0.7, "questions": {}})
+        eb.dump(self.home, "key.json", {"pass": 0.7, "questions": {"Q%d" % i: {"key": [], "wrong": [], "evidence": [{"path": p, "quote": "x"}]}
+                                                                     for i, p in enumerate(cited if cited is not None else covered)}})
         if passed is not None:
             rd = eb.round_dir(self.home, 1); os.makedirs(rd)
             eb.dump(rd, "grade.json", {"result": {"pass": passed, "failed_core": list(failed_core), "mean": 0.8}})
@@ -331,6 +357,15 @@ class Check(unittest.TestCase):
                 self.tearDown(); self.setUp()
                 self.big(); setup(self)
                 code, out, _ = self.chk(); self.assertEqual(code, want, out); self.assertIn(text, out)
+
+    def test_a_selected_file_no_question_cites_is_not_covered(self):
+        spit(os.path.join(self.repo, "other.kt"), "x\n"); subprocess.run(["git", "-C", self.repo, "add", "."], check=True, capture_output=True)
+        subprocess.run(["git", "-C", self.repo, "commit", "-qm", "other"], check=True, capture_output=True)
+        self.big("other.kt", 200); self.project(covered=("core.kt", "other.kt"), cited=("core.kt",))
+        code, out, _ = self.chk(); self.assertEqual(code, 1, out); self.assertIn("outside the quizzed files", out)
+        self.tearDown(); self.setUp(); spit(os.path.join(self.repo, "other.kt"), "x\n")
+        self.big("other.kt", 200); self.project(covered=("core.kt", "other.kt"))          # cited: covered, so it is fine
+        self.assertEqual(self.chk()[0], 0)
 
     def test_untracked_files_count_and_ignored_ones_do_not(self):
         self.big("new.kt", 200)                                        # untracked: still counts
@@ -374,7 +409,7 @@ class Check(unittest.TestCase):
         import hashlib
         h = hashlib.sha256(slurp(os.path.join(sub, "core.kt")).encode()).hexdigest()
         eb.dump(self.home, "meta.json", {"root": sub, "paths": ["core.kt"], "hashes": {"core.kt": h}, "pass": 0.7})
-        eb.dump(self.home, "key.json", {"pass": 0.7, "questions": {}})
+        eb.dump(self.home, "key.json", {"pass": 0.7, "questions": {"Q0": {"key": [], "wrong": [], "evidence": [{"path": "core.kt", "quote": "x"}]}}})
         rd = eb.round_dir(self.home, 1); os.makedirs(rd); eb.dump(rd, "grade.json", {"result": {"pass": True, "failed_core": [], "mean": 0.8}})
         code, out, _ = run("check", "--repo", sub, "--name", "proj"); self.assertEqual(code, 0, out)   # paths are relative to the repo, not the git root
 

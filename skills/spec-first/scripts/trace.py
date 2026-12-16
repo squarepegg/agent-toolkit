@@ -8,7 +8,8 @@ Tags (start of a requirement or edge-case text). They are part of the hashed Req
   [always] / [never]   a rule that must hold every time, whatever the agent decides: it needs a command check that something runs
   [judgment]           the agent may vary; no audit
 Audits:
-  enforcement   each [always]/[never] id needs a covering `cmd` check (not manual), and that command or its script must appear in
+  enforcement   each [always]/[never] id needs a covering `cmd` check (not manual), and that whole command (arguments included,
+                as one line or as a done-gate argv list) must appear in
                 a gate, CI job or hook file (searched: .github/workflows/*, .pre-commit-config.yaml, lefthook.yml, Makefile,
                 package.json, .husky/*, hooks/*, plus --enforced-in FILE and --gates FILE, e.g. a done-gate config kept outside the repo)
   trace         tests cite ids with `@spec R3` or `@spec R3, E1` in a comment; with --tests GLOB (repo-relative): a cited id that is not
@@ -37,23 +38,39 @@ def tag_of(text):
 
 
 def script_token(cmd):
-    """The first token of the command that names a file: contains a slash (not a URL) or ends in a script extension. None if none."""
+    """The file a command runs, for the existence check only: a token that ends in a script extension, else a relative path with a slash.
+    An absolute interpreter (`/usr/bin/python3 x.py`), flags, URLs, package patterns (`./...`) and globs are not it. None if none."""
     try:
         toks = shlex.split(cmd)
     except ValueError:
         return None
-    for t in toks:
+    cands = []
+    for i, t in enumerate(toks):
         if t.startswith("-") or "://" in t or "..." in t or any(c in t for c in "*?["):
-            continue   # flags, URLs, package patterns (`./...`) and globs are not one file
+            continue
         t = t.split("::", 1)[0]   # a test selector (`tests/test_a.py::test_case`) names the file before `::`
-        if "/" in t or t.endswith(SCRIPT_EXT):
-            return t[2:] if t.startswith("./") else t
+        cands.append((i, t[2:] if t.startswith("./") else t))
+    for i, t in cands:
+        if t.endswith(SCRIPT_EXT):
+            return t
+    for i, t in cands:
+        if "/" in t and not (i == 0 and t.startswith("/") and len(toks) > 1):
+            return t
     return None
 
 
-def in_text(key, text):
-    """True if `key` appears in `text` as a whole command or path, not as the prefix of another (`make verify` vs `make verify-docs`)."""
-    return re.search(r"(?:^|[\s\"'=:(;&|`])(?:\./)?" + re.escape(key) + r"(?![\w./-])", text) is not None
+def in_text(cmd, text):
+    """True if the whole command (every token, in order) appears in `text`, as a line or as a done-gate argv list (`[npm, test]`),
+    and is not just the prefix of another (`make verify` vs `make verify-docs`). A leading `./` on a token does not matter."""
+    try:
+        toks = shlex.split(cmd)
+    except ValueError:
+        toks = cmd.split()
+    toks = [t[2:] if t.startswith("./") else t for t in toks]
+    if not toks:
+        return False
+    body = r"[\s,\"']+".join(r"(?:\./)?" + re.escape(t) for t in toks)
+    return re.search(r"(?:^|[\s\"'=:(;&|\[,`])" + body + r"(?![\w./-])", text) is not None
 
 
 def read_text(path):
@@ -118,8 +135,7 @@ def audit(sp, repo, tests, enforced_in, require_tags):
             else:
                 hits = []
                 for c in cmds:
-                    key = script_token(c["cmd"]) or " ".join(c["cmd"].split())
-                    hits += [(c["id"], os.path.relpath(f, repo) if f.startswith(repo) else f) for f, tx in texts.items() if in_text(key, " ".join(tx.split()))]
+                    hits += [(c["id"], os.path.relpath(f, repo) if f.startswith(repo) else f) for f, tx in texts.items() if in_text(c["cmd"], " ".join(tx.split()))]
                 if hits:
                     info.append("%s [%s]: %s found in %s" % (i, t, hits[0][0], hits[0][1]))
                 else:

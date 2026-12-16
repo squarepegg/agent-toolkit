@@ -197,7 +197,8 @@ def validate_questions(obj, files):
         ids.add(qid)
         if q.get("kind") not in KINDS:
             problems.append("%s: kind must be one of %s" % (tag, ", ".join(KINDS)))
-        kinds.add(q.get("kind"))
+        if isinstance(q.get("kind"), str):
+            kinds.add(q["kind"])
         if not isinstance(q.get("core"), bool):
             problems.append("%s: core must be true or false" % tag)
         else:
@@ -214,7 +215,7 @@ def validate_questions(obj, files):
             problems.append("%s: evidence needs 1-3 items" % tag); continue
         for e in ev:
             path, quote = (e.get("path"), e.get("quote")) if isinstance(e, dict) else (None, None)
-            if path not in normed:
+            if not (isinstance(path, str) and path in normed):
                 problems.append("%s: evidence path %r is not one of the artifacts" % (tag, path))
             elif not (isinstance(quote, str) and squash(quote) and squash(quote) in normed[path]):
                 problems.append("%s: quote not found verbatim in %s: %r" % (tag, path, str(quote)[:60]))
@@ -385,27 +386,34 @@ def cmd_grade(a):
 
 
 def validate_grades(obj, key, answers):
-    problems, got = [], {}
-    for g in obj.get("grades", []):
-        got[g.get("id") if isinstance(g, dict) else None] = g
+    """Model replies are untrusted: every shape problem is a returned problem, never an exception."""
+    grades = obj.get("grades")
+    if not isinstance(grades, list):
+        return ["grades must be a list"]
+    problems = ["grade #%d is not an object" % (i + 1) for i, g in enumerate(grades) if not isinstance(g, dict)]
+    got = {g.get("id"): g for g in grades if isinstance(g, dict)}
     for qid, (_, ans) in answers.items():
         if norm(ans) in SKIPS:
             continue
         g, n = got.get(qid), len(key["questions"][qid]["key"])
         if g is None:
             problems.append("%s: no grade" % qid); continue
+        entries, wrongs = g.get("key"), g.get("wrong", [])
+        if not isinstance(entries, list) or not isinstance(wrongs, list):
+            problems.append("%s: key and wrong must be lists" % qid); continue
         seen = {}
-        for e in g.get("key", []):
-            i, v, quote = e.get("i"), e.get("verdict"), e.get("quote", "")
-            if not (isinstance(i, int) and 1 <= i <= n) or v not in VERDICT:
+        for e in entries:
+            i, v, quote = (e.get("i"), e.get("verdict"), e.get("quote", "")) if isinstance(e, dict) else (None, None, "")
+            if not (isinstance(i, int) and 1 <= i <= n) or not isinstance(v, str) or v not in VERDICT:
                 problems.append("%s: bad key entry %r" % (qid, e)); continue
-            if v != "missing" and not (norm(quote) and norm(quote) in norm(ans)):
+            if v != "missing" and not (isinstance(quote, str) and squash(quote) and squash(quote) in squash(ans)):
                 problems.append("%s.%d: credit quote is not in the answer: %r" % (qid, i, str(quote)[:50]))
             seen[i] = v
         if set(seen) != set(range(1, n + 1)):
             problems.append("%s: every key point 1-%d needs a verdict" % (qid, n))
-        for w in g.get("wrong", []):
-            if not (isinstance(w, dict) and norm(w.get("claim", "")) and norm(w["claim"]) in norm(ans)):
+        for w in wrongs:
+            claim = w.get("claim") if isinstance(w, dict) else None
+            if not (isinstance(claim, str) and squash(claim) and squash(claim) in squash(ans)):
                 problems.append("%s: wrong-claim quote is not in the answer: %r" % (qid, str(w)[:60]))
     return problems
 
@@ -549,11 +557,13 @@ def cmd_check(a):
     res = load(round_dir(d, graded[-1]), "grade.json")["result"]
     if not res["pass"]:
         print(head + ": round %d failed (core questions below the gate: %s)" % (graded[-1], ", ".join(res["failed_core"]) or "mean only")); return 1
-    stale = [p for p, h in meta["hashes"].items()
-             if not os.path.exists(os.path.join(repo, p)) or hashlib.sha256(slurp(os.path.join(repo, p), errors="replace").encode()).hexdigest() != h]
+    # "Quizzed" means a question cites the file: a file selected at init that no question quotes is not covered.
+    covered = {e["path"] for q in load(d, "key.json")["questions"].values() for e in q.get("evidence", [])}
+    stale = [p for p, h in meta["hashes"].items() if p in covered and (
+             not os.path.exists(os.path.join(repo, p)) or hashlib.sha256(slurp(os.path.join(repo, p), errors="replace").encode()).hexdigest() != h)]
     if stale:
         print(head + ": the quizzed files changed after the round passed (%s); re-init and re-take" % ", ".join(sorted(stale)[:5])); return 1
-    outside = sum(n for p, n in lines.items() if p not in meta["hashes"])
+    outside = sum(n for p, n in lines.items() if p not in covered)
     if outside >= a.min_lines:
         print(head + ": %d changed lines are outside the quizzed files; add them to a new init" % outside); return 1
     print("explain-back: %s round %d passed (mean %.2f), %d changed lines outside the quizzed files" % (name, graded[-1], res["mean"], outside))
