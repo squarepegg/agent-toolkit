@@ -55,7 +55,8 @@ Scripts are in `scripts/` next to this file. Call them as `<this-skill-dir>/scri
    check) has to run that command. `python3 <this-skill-dir>/scripts/trace.py specs/<topic>.md [--tests 'tests/**'] [--gates FILE]
    [--require-tags]` audits it: mandatory rules with no command check or whose command no gate, CI job or hook runs are errors;
    rules only a manual check covers, `(assumed)` decisions and (with `--tests`) rules no test cites with `@spec R3` are warnings;
-   stale `@spec` cites are errors. Tags do not change the lint, the lock or the hash. Why: an agent that orchestrates its own
+   stale `@spec` cites are errors. Tags are part of the hashed Requirements and Edge cases text: tag before `accept`, or
+   re-accept after tagging. Why: an agent that orchestrates its own
    process will sometimes skip a step; keep the agent on the judgment calls and make the rest deterministic.
 8. Hand off; do not build in this session unless asked:
    ```text

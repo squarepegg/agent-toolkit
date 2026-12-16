@@ -17,7 +17,7 @@ Agents make approving feel like understanding. Evidence: in a randomized trial (
 
 ## Steps (CLI: `scripts/explain_back.py`, stdlib only, harness-agnostic)
 
-1. `init NAME --root REPO --paths FILE... [--focus "HDR, ring buffer"]`: pick the 3-8 files that carry the concepts and decisions (spec/design doc plus the core code). Writes the generator prompt.
+1. `init NAME --root REPO --paths FILE... [--focus "HDR, ring buffer"]`: pick the 3-8 files that carry the concepts and decisions (spec/design doc plus the core code). Writes the generator prompt. Running `init` again for the same NAME (the files changed) starts a new question set: the old key, rounds and history move to `archive/`, so an earlier pass never vouches for new contents.
 2. Generate questions with any model (or set `EXPLAIN_BACK_GEN_CMD`), `ingest NAME FILE`. Every question must quote the source verbatim; ungrounded questions are rejected. Questions and the answer key are stored separately so you do not see the key.
 3. `ask NAME`: fill `answers.md` (confidence first, then answer).
 4. `grade NAME`, run the printed prompt in a fresh toolless session (or set `EXPLAIN_BACK_GRADE_CMD`), `ingest-grade NAME FILE`. Credit quotes must appear in your answer; the score and gate are computed, not judged. Exit 1 means gate failed: every core question and the mean must reach the threshold registered at `init` (default 0.7).

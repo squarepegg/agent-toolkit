@@ -102,6 +102,30 @@ class Trace(unittest.TestCase):
         code, out, _ = self.run_trace(); self.assertEqual(code, 0, out)
         self.assertIn("E1 [always]: C4 found in", out)
 
+    def test_a_longer_target_does_not_satisfy_a_shorter_command(self):
+        spec = SPEC.replace("- R3: [never] A release", "- R3: [judgment] A release").replace(
+            "C3 [R3]: manual: try a dirty publish -> see: it refuses", "C3 [R3]: `bash scripts/check-tag.sh` -> exit 0; stdout contains \"tagged\"").replace(
+            "`bash scripts/check-old.sh` -> exit 0", "`make verify` -> exit 0")
+        put(self.repo, "specs/r.md", spec)
+        self.ci("bash scripts/check-tag.sh", "make verify-docs")
+        code, out, _ = self.run_trace(); self.assertEqual(code, 1, out); self.assertIn("E1 [always]: C4 is not found", out)
+        self.ci("bash scripts/check-tag.sh", "make verify-docs && make verify")
+        self.assertEqual(self.run_trace()[0], 0)
+
+    def test_package_patterns_and_test_selectors_are_not_missing_files(self):
+        spec = SPEC.replace("`bash scripts/check-old.sh` -> exit 0", "`go test ./...` -> exit 0").replace(
+            "`bash scripts/check-tag.sh` -> exit 0", "`python -m pytest tests/test_a.py::test_case` -> exit 0")
+        put(self.repo, "specs/r.md", spec); put(self.repo, "tests/test_a.py", "# @spec R1\n")
+        self.ci("python -m pytest tests/test_a.py::test_case", "go test ./...")
+        code, out, _ = self.run_trace(); self.assertNotIn("does not exist", out)
+        os.remove(os.path.join(self.repo, "tests", "test_a.py"))
+        self.assertIn("names tests/test_a.py, which does not exist", self.run_trace()[1])   # the selector still checks the real file
+
+    def test_spec_parse_errors_fail_the_audit(self):
+        put(self.repo, "specs/r.md", SPEC.replace("- R4: Old releases stay downloadable", "- R4 Old releases stay downloadable"))
+        code, out, _ = self.run_trace()
+        self.assertEqual(code, 1, out); self.assertIn("ERROR   spec: Requirements: line is not", out)
+
     def test_mandatory_with_only_a_manual_check_is_an_error(self):
         code, out, _ = self.run_trace(); self.assertIn("R3 [never]: no command check covers it", out)
         self.assertIn("R3: covered only by manual checks (C3)", out); self.assertIn("R2: covered only by manual checks (C2)", out)  # warning for judgment too

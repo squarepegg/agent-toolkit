@@ -46,6 +46,11 @@ def norm(s):
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
+def squash(s):
+    """Whitespace-insensitive but case-sensitive: `return pool` is not `return Pool`."""
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def home(name):
     base = os.environ.get("EXPLAIN_BACK_HOME") or os.path.expanduser("~/.local/share/explain-back")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
@@ -152,6 +157,14 @@ def gen_prompt(files, focus):
 def cmd_init(a):
     d = home(a.name)
     files = read_artifacts(a.root, a.paths)
+    # A new artifact snapshot starts a new question set: archive the old key, rounds and history, so an old pass can
+    # never vouch for the new contents (`check` reads the rounds).
+    old = [n for n in ("questions.json", "key.json", "rounds", "history.jsonl") if os.path.exists(os.path.join(d, n))]
+    if old:
+        arch = os.path.join(d, "archive", now().strftime("%Y%m%dT%H%M%S%f"))
+        os.makedirs(arch)
+        for n in old:
+            os.rename(os.path.join(d, n), os.path.join(arch, n))
     dump(d, "meta.json", {"root": os.path.realpath(a.root), "paths": sorted(files), "focus": a.focus or "",
                           "pass": a.passing, "created": now().isoformat(),
                           "hashes": {p: hashlib.sha256(t.encode()).hexdigest() for p, t in files.items()}})
@@ -173,7 +186,7 @@ def validate_questions(obj, files):
     if not isinstance(qs, list) or not (MIN_Q <= len(qs) <= MAX_Q):
         return ["need %d-%d questions, got %s" % (MIN_Q, MAX_Q, len(qs) if isinstance(qs, list) else qs)]
     ids, kinds, cores = set(), set(), 0
-    normed = {p: norm(t) for p, t in files.items()}
+    normed = {p: squash(t) for p, t in files.items()}
     for i, q in enumerate(qs):
         qid = q.get("id") if isinstance(q, dict) else None
         tag = qid or "#%d" % (i + 1)
@@ -184,7 +197,11 @@ def validate_questions(obj, files):
         ids.add(qid)
         if q.get("kind") not in KINDS:
             problems.append("%s: kind must be one of %s" % (tag, ", ".join(KINDS)))
-        kinds.add(q.get("kind")); cores += bool(q.get("core"))
+        kinds.add(q.get("kind"))
+        if not isinstance(q.get("core"), bool):
+            problems.append("%s: core must be true or false" % tag)
+        else:
+            cores += q["core"]
         if not (isinstance(q.get("question"), str) and len(q["question"].strip()) > 20):
             problems.append("%s: question text missing" % tag)
         key = q.get("key")
@@ -199,7 +216,7 @@ def validate_questions(obj, files):
             path, quote = (e.get("path"), e.get("quote")) if isinstance(e, dict) else (None, None)
             if path not in normed:
                 problems.append("%s: evidence path %r is not one of the artifacts" % (tag, path))
-            elif not (isinstance(quote, str) and norm(quote) and norm(quote) in normed[path]):
+            elif not (isinstance(quote, str) and squash(quote) and squash(quote) in normed[path]):
                 problems.append("%s: quote not found verbatim in %s: %r" % (tag, path, str(quote)[:60]))
     for k in ("concept", "decision"):
         if k not in kinds:
@@ -216,6 +233,9 @@ def cmd_ingest(a):
 def ingest_text(name, text):
     d = home(name)
     meta = load(d, "meta.json")
+    if rounds(d):
+        raise Refusal("%s already has rounds; replacing its questions would let an old pass vouch for new ones. "
+                      "Run init again to start a new question set (the old one is archived)." % name)
     files = read_artifacts(meta["root"], meta["paths"])
     obj = extract_json(text, "questions")
     problems = validate_questions(obj, files)
@@ -449,9 +469,14 @@ def ingest_grade_text(name, text):
         lines.append("| %s | %s | %s | %d | %.2f | %s |" % (qid, qs[qid]["kind"], "y" if core[qid] else "", conf[qid], scores[qid], gaps))
     spit(os.path.join(rdir, "report.md"), "\n".join(lines) + "\n")
     dump(rdir, "grade.json", {"result": res, "scores": scores, "confidence": conf})
-    spit(os.path.join(d, "history.jsonl"), "".join(json.dumps({
-        "at": now().isoformat(), "round": n, "qid": qid, "kind": qs[qid]["kind"], "core": core[qid], "confidence": conf[qid],
-        "score": scores[qid], "pass": scores[qid] >= key["pass"]}) + "\n" for qid in answers), "a")
+    # One row per (round, question): grading the same round again replaces its rows and keeps the first retrieval time,
+    # so re-ingesting a grade cannot count as another spaced retrieval.
+    prior = history(d)
+    first = {(h["round"], h["qid"]): h["at"] for h in prior}
+    rows = [h for h in prior if h["round"] != n] + [{
+        "at": first.get((n, qid), now().isoformat()), "round": n, "qid": qid, "kind": qs[qid]["kind"], "core": core[qid],
+        "confidence": conf[qid], "score": scores[qid], "pass": scores[qid] >= key["pass"]} for qid in answers]
+    spit(os.path.join(d, "history.jsonl"), "".join(json.dumps(r) + "\n" for r in rows))
     print("\n".join(lines))
     return 0 if res["pass"] else 1
 
@@ -473,7 +498,7 @@ def cmd_due(a):
         hist = history(d)
         for q in load(d, "questions.json")["questions"]:
             due, when = due_status(hist, q["id"], today)
-            if due and hist:
+            if due and (hist or a.name):   # scanning every project skips ones never graded; naming one lists its new questions
                 any_due = True
                 print("%s %s due %s" % (name, q["id"], when or "now (failed or new)"))
     if not any_due:

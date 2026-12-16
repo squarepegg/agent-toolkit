@@ -3,7 +3,8 @@
 
   trace.py SPEC [--repo DIR] [--tests GLOB]... [--enforced-in FILE]... [--gates FILE] [--require-tags] [--strict]
 
-Tags (start of a requirement or edge-case text; spec.py ignores them, so the lock and hash are unchanged):
+Tags (start of a requirement or edge-case text). They are part of the hashed Requirements and Edge cases text, so tag before
+`accept`: tagging an accepted spec changes its hash and invalidates the lock until it is accepted again.
   [always] / [never]   a rule that must hold every time, whatever the agent decides: it needs a command check that something runs
   [judgment]           the agent may vary; no audit
 Audits:
@@ -42,11 +43,17 @@ def script_token(cmd):
     except ValueError:
         return None
     for t in toks:
-        if t.startswith("-") or "://" in t:
-            continue
+        if t.startswith("-") or "://" in t or "..." in t or any(c in t for c in "*?["):
+            continue   # flags, URLs, package patterns (`./...`) and globs are not one file
+        t = t.split("::", 1)[0]   # a test selector (`tests/test_a.py::test_case`) names the file before `::`
         if "/" in t or t.endswith(SCRIPT_EXT):
             return t[2:] if t.startswith("./") else t
     return None
+
+
+def in_text(key, text):
+    """True if `key` appears in `text` as a whole command or path, not as the prefix of another (`make verify` vs `make verify-docs`)."""
+    return re.search(r"(?:^|[\s\"'=:(;&|`])(?:\./)?" + re.escape(key) + r"(?![\w./-])", text) is not None
 
 
 def read_text(path):
@@ -90,6 +97,7 @@ def cites(repo, globs):
 
 def audit(sp, repo, tests, enforced_in, require_tags):
     errs, warns, info = [], [], []
+    errs += ["spec: %s" % e for e in sp["errors"]]   # a malformed rule must not vanish from the audit
     rules = {**sp["requirements"], **sp["edges"]}
     order = sorted(rules, key=specmod.idkey)
     by_id = {}
@@ -111,7 +119,7 @@ def audit(sp, repo, tests, enforced_in, require_tags):
                 hits = []
                 for c in cmds:
                     key = script_token(c["cmd"]) or " ".join(c["cmd"].split())
-                    hits += [(c["id"], os.path.relpath(f, repo) if f.startswith(repo) else f) for f, tx in texts.items() if key in " ".join(tx.split())]
+                    hits += [(c["id"], os.path.relpath(f, repo) if f.startswith(repo) else f) for f, tx in texts.items() if in_text(key, " ".join(tx.split()))]
                 if hits:
                     info.append("%s [%s]: %s found in %s" % (i, t, hits[0][0], hits[0][1]))
                 else:

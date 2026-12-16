@@ -93,18 +93,20 @@ def review(items, weeks):
     for it in items:
         if it.get("metric") is None:
             continue
+        if it["better"] == "none":   # report-only: shown as soon as there is a value, never compared with a baseline
+            v = (weeks[last].get("metrics") or {}).get(it["metric"])
+            label, detail = ("info", "%.3f" % v) if isinstance(v, (int, float)) else ("no data", "")
+            rows.append((it["id"], it["tier"], it["verified"], label, detail))
+            continue
         st, w = week_status(it, weeks, last)
         label, detail = {"nodata": ("no data", ""), "nobase": ("no baseline", "need %d earlier weeks" % MIN_BASELINE)}.get(st, (None, ""))
         if label is None:
             val = weeks[last]["metrics"][it["metric"]]
-            if it["better"] == "none":
-                label, detail = "info", "%.3f" % val
-            else:
-                prev = week_status(it, weeks, last - 1)[0] if last >= 1 else "nodata"
-                label = ("DRIFT" if prev == "flag" else "WATCH") if st == "flag" else "HOLD"
-                detail = "%.3f, worse than your median by %.3f (floor %.3f)" % (val, w, it["floor"]) if st == "flag" else "%.3f" % val
-                if label in ("DRIFT", "WATCH") and it["tier"] != "D" and it["verified"]:
-                    picks.append((0 if label == "DRIFT" else 1, TIERS.index(it["tier"]), len(picks), it))
+            prev = week_status(it, weeks, last - 1)[0] if last >= 1 else "nodata"
+            label = ("DRIFT" if prev == "flag" else "WATCH") if st == "flag" else "HOLD"
+            detail = "%.3f, worse than your median by %.3f (floor %.3f)" % (val, w, it["floor"]) if st == "flag" else "%.3f" % val
+            if label in ("DRIFT", "WATCH") and it["tier"] != "D" and it["verified"]:
+                picks.append((0 if label == "DRIFT" else 1, TIERS.index(it["tier"]), len(picks), it))
         rows.append((it["id"], it["tier"], it["verified"], label, detail))
     picks.sort(key=lambda p: p[:3])
     return rows, (picks[0][3] if picks else None)
@@ -112,6 +114,9 @@ def review(items, weeks):
 
 def cmd_review(a):
     items = load_rubric(a.file)
+    problems = rubric_problems(items)   # a recommendation must obey the same evidence rules as `rubric`
+    if problems:
+        raise Refusal("rubric %s has problems (run `rubric --file` to see them): %s" % (a.file, "; ".join(problems[:3])))
     try:
         with open(a.counts) as f:
             weeks = json.load(f)["weeks"]

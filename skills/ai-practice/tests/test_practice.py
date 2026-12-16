@@ -76,6 +76,22 @@ class Review(unittest.TestCase):
         self.assertEqual(down, "WATCH")                               # direction matters
         self.assertEqual(self.labels([item(id="n", better="none")], weeks("m", base + [0.0]))[0]["n"], "info")
 
+    def test_report_only_metric_shows_from_the_first_week(self):
+        it = item(id="n", better="none", floor=0)
+        self.assertEqual(self.labels([it], weeks("m", [0.3]))[0]["n"], "info")      # no baseline needed
+        self.assertEqual(self.labels([item(id="n", better="none", floor=None)], weeks("m", [0.3, 0.4]))[0]["n"], "info")
+        self.assertEqual(self.labels([it], weeks("m", [0.3, None]))[0]["n"], "no data")
+
+    def test_review_refuses_an_invalid_rubric(self):
+        with tempfile.TemporaryDirectory() as t:
+            f, r = os.path.join(t, "c.json"), os.path.join(t, "r.json")
+            spit(f, json.dumps({"weeks": weeks("m", [0.6] * 6 + [0.1])}))
+            spit(r, json.dumps({"items": [item(verified=True, source="")]}))          # claims verified, has no source
+            code, out, err = run("review", f, "--file", r)
+            self.assertEqual(code, 2); self.assertIn("problems", err); self.assertNotIn("Experiment", out)
+            spit(r, json.dumps({"items": [item(tier="E")]}))                            # would crash TIERS.index
+            self.assertEqual(run("review", f, "--file", r)[0], 2)
+
     def test_baseline_is_a_median_of_earlier_weeks_only(self):
         ws = weeks("m", [0.5, 0.5, 0.5, 0.5, 0.0, 0.5, 0.5])         # one outlier week does not move the median
         self.assertEqual(self.labels([item(id="a")], ws)[0]["a"], "HOLD")

@@ -165,6 +165,61 @@ class Flow(unittest.TestCase):
             self.assertNotIn(leaked, shown)
         self.assertIn("evidence", json.dumps(eb.load(self.home, "key.json")))
 
+    def pass_round(self):
+        run("ask", "demo"); self.answer(4, "It is linear below the threshold and logarithmic above, so error is bounded.")
+        run("grade", "demo"); f = os.path.join(self.tmp.name, "g.json")
+        spit(f, json.dumps(self.grades("covered", "linear below the threshold")))
+        self.assertEqual(run("ingest-grade", "demo", f)[0], 0)
+        return f
+
+    def test_reinit_starts_a_new_question_set_and_archives_the_old_pass(self):
+        self.ingest(); self.pass_round()
+        self.assertTrue(eb.rounds(self.home) and eb.history(self.home))
+        spit(os.path.join(self.repo, "a.kt"), A + "// changed\n")
+        self.assertEqual(run("init", "demo", "--root", self.repo, "--paths", "a.kt", "b.kt")[0], 0)
+        self.assertEqual(eb.rounds(self.home), []); self.assertEqual(eb.history(self.home), [])
+        self.assertFalse(os.path.exists(os.path.join(self.home, "key.json")))          # `check` now says: no questions yet
+        arch = os.path.join(self.home, "archive"); (old,) = os.listdir(arch)
+        self.assertTrue(os.path.exists(os.path.join(arch, old, "key.json")))
+        self.assertTrue(os.path.isdir(os.path.join(arch, old, "rounds")))
+
+    def test_ingest_is_refused_once_a_round_exists(self):
+        self.ingest(); run("ask", "demo")
+        f = os.path.join(self.tmp.name, "q2.json"); spit(f, json.dumps(good()))
+        code, _, err = run("ingest", "demo", f); self.assertEqual(code, 2); self.assertIn("already has rounds", err)
+        self.assertEqual(self.ingest()[0], 0)                                           # init first: a fresh set is fine
+
+    def test_core_must_be_present_and_boolean(self):
+        for name, mutate in (("missing", lambda q: q.pop("core")), ("string", lambda q: q.update(core="false"))):
+            with self.subTest(name):
+                obj = good(); mutate(obj["questions"][0])
+                self.assertTrue(any("core must be" in p for p in eb.validate_questions(obj, FILES)))
+        code, _, err = self.ingest({"questions": [dict(q, core="true") for q in good()["questions"]]})
+        self.assertEqual(code, 2); self.assertIn("core must be", err)
+
+    def test_quote_is_case_sensitive_but_ignores_whitespace(self):
+        obj = good(); obj["questions"][0]["evidence"][0]["quote"] = "IF (v < 64) RETURN v"
+        self.assertTrue(any("not found verbatim" in p for p in eb.validate_questions(obj, FILES)))
+        obj["questions"][0]["evidence"][0]["quote"] = "class pool {"
+        self.assertTrue(any("not found verbatim" in p for p in eb.validate_questions(obj, FILES)))
+        obj["questions"][0]["evidence"][0].update(path="b.kt", quote="class  Pool {\n    val cap")
+        self.assertEqual(eb.validate_questions(obj, FILES), [])
+
+    def test_regrading_the_same_round_is_not_another_retrieval(self):
+        self.ingest(); f = self.pass_round()
+        first = eb.history(self.home)
+        for _ in range(2): self.assertEqual(run("ingest-grade", "demo", f)[0], 0)
+        again = eb.history(self.home)
+        self.assertEqual(len(again), 6); self.assertEqual([h["at"] for h in again], [h["at"] for h in first])
+        due = eb.due_status(again, "Q1", datetime.datetime.fromisoformat(first[0]["at"]).date())
+        self.assertEqual(due[1], datetime.datetime.fromisoformat(first[0]["at"]).date() + datetime.timedelta(days=2))   # still one pass: 2 days
+
+    def test_due_for_a_named_project_lists_its_new_questions(self):
+        self.ingest()
+        out = run("due", "demo")[1]
+        self.assertIn("demo Q1 due now", out); self.assertIn("demo Q6 due now", out)
+        self.assertIn("nothing due", run("due")[1])                                     # scanning all skips never-graded projects
+
     def test_rejected_questions_write_nothing(self):
         q = good(); q["questions"][0]["evidence"][0]["quote"] = "not in the file"
         code, _, err = self.ingest(q)
