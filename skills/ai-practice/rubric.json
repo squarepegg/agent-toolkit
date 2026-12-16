@@ -1,0 +1,113 @@
+{
+  "_about": "Practices for working with AI agents, each tied to a source and an evidence tier. tier A: randomized or replicated; B: observational or survey with data; C: vendor or practitioner testimony; D: folk practice or one case. verified=true means the claim was checked against the source text; false means a lead only. proxy=true means the metric stands in for the practice, it is not the practice. better: up|down|none (none = report, never flag). floor: smallest weekly move worth flagging. Metrics are weekly counts; null metric = measured by hand.",
+  "items": [
+    {
+      "id": "verify-before-done",
+      "practice": "Run a check after the last edit and read its output before accepting 'done'.",
+      "metric": "verify_rate", "better": "up", "floor": 0.1, "proxy": true,
+      "tier": "C", "verified": true,
+      "source": "https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification",
+      "caveat": "Vendor team describing its own practice; the causal claim (verification loops let you run many agents) is untested. The metric counts a shell command after the last edit, not that you read it.",
+      "experiment": "For the next 5 edits, run the repo's check yourself and read the failing or passing output before accepting 'done'."
+    },
+    {
+      "id": "no-done-without-evidence",
+      "practice": "A claim of done is backed by a command that ran after the last edit.",
+      "metric": "done_no_evidence", "better": "down", "floor": 0.05, "proxy": true,
+      "tier": "C", "verified": true,
+      "source": "https://code.claude.com/docs/en/best-practices",
+      "caveat": "Documentation advice, not a study. Wording heuristic on the final message.",
+      "experiment": "Add the repo's check to done-gate in advisory mode and review what it would have blocked after a week."
+    },
+    {
+      "id": "ask-to-understand",
+      "practice": "Ask conceptual questions or follow-ups that build understanding instead of only requesting code.",
+      "metric": "concept_ask_rate", "better": "up", "floor": 0.05, "proxy": true,
+      "tier": "A", "verified": true,
+      "source": "https://arxiv.org/html/2601.20245",
+      "caveat": "Randomized trial, n=52 crowd workers, a chat assistant, 35-minute tasks; interaction patterns were coded by hand and the groups are small. The metric is a wording heuristic.",
+      "experiment": "On the next unfamiliar concept, ask for the explanation first and write a ten-line toy version yourself before delegating the build."
+    },
+    {
+      "id": "no-approval-runs",
+      "practice": "Do not approve a run of decisions one word at a time; restate the choice in your own words.",
+      "metric": "approval_run_max", "better": "down", "floor": 1.0, "proxy": true,
+      "tier": "B", "verified": true,
+      "source": "https://arxiv.org/html/2601.20245",
+      "caveat": "The study links full delegation and progressive reliance to low scores; a run of bare approvals is this tool's proxy for them, not something the study measured.",
+      "experiment": "For one week, answer any decision with a sentence naming the alternative you rejected and why; never a bare yes."
+    },
+    {
+      "id": "retrieval-before-ship",
+      "practice": "Before shipping or presenting agent-built work, answer closed-book questions about it and have the answers graded blind.",
+      "metric": "explain_back_pass_rate", "better": "up", "floor": 0.1, "proxy": false,
+      "tier": "A", "verified": true,
+      "source": "https://journals.sagepub.com/doi/10.1111/j.1467-9280.2006.01693.x",
+      "caveat": "Verified at title and abstract level: taking a memory test improves long-term retention versus restudying, in lab studies with prose passages. Transfer to code understanding is assumed.",
+      "experiment": "Run explain-back on the files that carry your next change and do not ship until every core question passes."
+    },
+    {
+      "id": "calibrate-not-feel",
+      "practice": "Predict, then measure: log an estimate and confidence before a task and the result after, because felt speed and felt understanding mislead.",
+      "metric": null, "better": "none", "floor": 0, "proxy": false,
+      "tier": "A", "verified": true,
+      "source": "https://metr.org/blog/2026-02-24-uplift-update",
+      "caveat": "The 2025 randomized result (developers believed they were faster while 19% slower) is superseded: the 2026 follow-up reports -18% (CI -38% to +9%) and -4% (CI -15% to +9%) for time, but METR calls it unreliable because 30-50% of developers withheld tasks they would not do without AI. Keep the habit; do not quote either number as your own effect.",
+      "experiment": "Log 10 tasks with practice.py calibrate (estimate, confidence, flip for AI or not) and read the report."
+    },
+    {
+      "id": "spec-when-it-pays",
+      "practice": "Write a spec for large or risky work; skip it for small tasks, bugs and hotfixes.",
+      "metric": null, "better": "none", "floor": 0, "proxy": false,
+      "tier": "B", "verified": true,
+      "source": "https://arxiv.org/html/2608.25202v5",
+      "caveat": "Interviews (21) and repository mining; practitioners could not separate the benefit from model improvements, and one team reported 2 to 3 times the tokens.",
+      "experiment": "Tag each task spec or no-spec before starting; look at which kind needed rework."
+    },
+    {
+      "id": "do-some-yourself",
+      "practice": "Choose deliberately what to do without an agent: work you need to understand deeply or practice.",
+      "metric": null, "better": "none", "floor": 0, "proxy": false,
+      "tier": "B", "verified": true,
+      "source": "https://arxiv.org/html/2611.10058",
+      "caveat": "Self-reported survey of 203 developers; 51% said they work without an agent to understand a problem or practice a skill.",
+      "experiment": "Pick one task this week that you will do with no agent, in the area you least understand."
+    },
+    {
+      "id": "review-actions-not-only-code",
+      "practice": "Look at what the agent does (commands, file access), not only the code it writes.",
+      "metric": null, "better": "none", "floor": 0, "proxy": false,
+      "tier": "B", "verified": true,
+      "source": "https://arxiv.org/html/2611.10058",
+      "caveat": "Survey, self-reported and associative: 61% of careful code reviewers still often approved some action type without close review; inspecting diffs was the practice linked to closer approval.",
+      "experiment": "For one week, read each command before approving it, or move the approvals to an allow-list you have reviewed."
+    },
+    {
+      "id": "confusion-after-build",
+      "practice": "Needing to say 'I do not understand' after the code exists is comprehension debt.",
+      "metric": "confusion_after_build_per_session", "better": "down", "floor": 0.5, "proxy": true,
+      "tier": "D", "verified": true,
+      "source": "https://arxiv.org/html/2608.25202v5",
+      "caveat": "One practitioner called unverified agent work 'verification debt'; the rest is one case (a take-home). Reported, never used to pick an experiment.",
+      "experiment": "Ask for the walkthrough before the build, not after."
+    },
+    {
+      "id": "asked-to-simplify",
+      "practice": "Requests to remove the mechanism ('no math') on a concept central to the work are a warning you will not be able to explain it.",
+      "metric": "simplify_ask_rate", "better": "none", "floor": 0.03, "proxy": true,
+      "tier": "D", "verified": true,
+      "source": "https://arxiv.org/html/2601.20245",
+      "caveat": "One case. A simplification request can also be a good move; reported, never flagged.",
+      "experiment": "Ask for the simple version and then the mechanism behind it."
+    },
+    {
+      "id": "organization-amplifies",
+      "practice": "AI amplifies the strengths and weaknesses of the surrounding system, so fix the system (tests, small changes, fast feedback) before adding more AI.",
+      "metric": null, "better": "none", "floor": 0, "proxy": false,
+      "tier": "C", "verified": false,
+      "source": "https://dora.dev/research/2025/dora-report",
+      "caveat": "Only the report's landing page was read, not the report body or its seven-capability list. A lead.",
+      "experiment": "Read the report's capability model before relying on this item."
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{"pins": ["The agent is NEVER the answerer", "Closed book", "ungrounded questions are rejected", "As a done-gate check", "mode: advisory", "not proof you do"],
+ "max_chars": 6500,
+ "refs": ["done-gate"],
+ "forbid": []}

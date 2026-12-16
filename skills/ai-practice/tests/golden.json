@@ -1,0 +1,4 @@
+{"pins": ["A practice with no source is not a practice", "Say \"consistent with\", not \"proves\"", "Never use these counts on someone else", "exactly one experiment", "Delegating first is the pattern that scored lowest", "Log first, then flip"],
+ "max_chars": 5000,
+ "refs": ["explain-back", "done-gate", "evidence-gated-decisions"],
+ "forbid": []}

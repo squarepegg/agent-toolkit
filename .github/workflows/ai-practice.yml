@@ -1,0 +1,24 @@
+name: ai-practice
+on:
+  push:
+    paths: ["skills/ai-practice/**", "skills/explain-back/**", ".github/workflows/ai-practice.yml"]
+  pull_request:
+    paths: ["skills/ai-practice/**", "skills/explain-back/**", ".github/workflows/ai-practice.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: git config --global user.email ci@example.com && git config --global user.name ci
+      - name: explain-back (flow, check, validation; fake model command)
+        run: uv run --no-project --python ${{ matrix.python }} skills/explain-back/tests/test_explain_back.py
+      - name: ai-practice (rubric sources and tiers, review, calibration)
+        run: |
+          uv run --no-project --python ${{ matrix.python }} skills/ai-practice/tests/test_practice.py
+          uv run --no-project --python ${{ matrix.python }} skills/ai-practice/scripts/practice.py rubric
