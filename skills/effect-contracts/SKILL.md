@@ -16,7 +16,7 @@ Skip it for read-only tools and pure functions. Spend it on irreversible or cost
 5. **Before snapshot**: the smallest JSON-friendly read taken before the write that lets verify check *only the intended change*. Without it you cannot see collateral damage (a missing `WHERE` updating every row).
 6. **Verify**: assert the exact intended post-state, no collateral change, and exactly once. Assertion style: return `None` to pass, raise or return a string saying what differs. "No exception" is not verification.
 7. **Reconcile** (irreversible, compensable): from the world alone, return applied, not applied, or unknown. Say not applied only when provable; half-written state is unknown and goes to a human. A timeout is not a failure: the call may still be in flight or queued, so a lookup that finds nothing proves nothing until that window has passed or the remote confirms non-delivery; until then the answer is unknown. After a crash, `applied` lets verify run without re-executing; `not applied` re-executes only after a recorded error, never from a dangling attempt that may still be in flight.
-8. **Violation policy**: halt and alert by default. Compensate automatically only when the undo is tested.
+8. **Violation policy**: halt and alert by default. Compensate automatically only for a compensable effect whose undo you tested.
 
 ## Prove it: the fault matrix
 A verify you have never seen fail is not a contract. For each tool:
@@ -31,7 +31,7 @@ A verify you have never seen fail is not a contract. For each tool:
 - An irreversible effect halts on any tool exception it cannot reconcile: count that availability cost. After a reconcile the original result is lost (`None`).
 
 ## Per-node and replicated systems
-Find the layer the effect lives in. Per-node commands (config, reload, pause) are not replicated: read back on every node and snapshot unrelated settings, or collateral goes unseen (`RESET ALL` also cleared replication config). For replicated data, read back on the primary: in a local trial it caught every tool bug with no wait. Read a replica only to check a reader's path, polling longer than the measured lag tail: too short falsely halts a correct tool, too long delays every real halt by that long. Measure the lag; do not guess.
+Per-node commands (config, reload, pause) are not replicated: read back on every node and snapshot unrelated settings, or collateral goes unseen (`RESET ALL` cleared replication config). For replicated data, read back on the primary: a local trial caught every tool bug with no wait. Read a replica only to check a reader's path, polling longer than the measured lag tail: too short falsely halts a correct tool, too long delays every real halt by that long.
 
 ## With the `agent-effects` library
 ```python
