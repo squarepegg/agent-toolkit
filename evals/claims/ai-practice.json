@@ -1,0 +1,59 @@
+{
+ "skill": "ai-practice",
+ "claims": [
+  {
+   "id": "rubric-needs-source",
+   "quote": "A practice with no source is not a practice.",
+   "kind": "tool",
+   "by": ["skills/ai-practice/tests/test_practice.py"]
+  },
+  {
+   "id": "baseline-own-median",
+   "quote": "worse than your median of up to 8 earlier weeks by at least its floor",
+   "kind": "tool",
+   "by": ["skills/ai-practice/tests/test_practice.py"]
+  },
+  {
+   "id": "one-experiment",
+   "quote": "It prints exactly one experiment, taken from the worst verified practice of tiers A to C",
+   "kind": "tool",
+   "by": ["skills/ai-practice/tests/test_practice.py"]
+  },
+  {
+   "id": "calibration-log",
+   "quote": "`report` for the Brier score, estimate error, AI versus no-AI and refusals",
+   "kind": "tool",
+   "by": ["skills/ai-practice/tests/test_practice.py"]
+  },
+  {
+   "id": "no-chasing-counts",
+   "quote": "Do not optimise a count: a metric you chase stops measuring",
+   "kind": "policy",
+   "why": "A convention about how to use the review; the counts are marked proxy in the rubric and no experiment applies."
+  },
+  {
+   "id": "never-on-others",
+   "quote": "Never use these counts on someone else.",
+   "kind": "policy",
+   "why": "A scope limit on use, not a testable claim."
+  },
+  {
+   "id": "felt-progress-poor",
+   "quote": "in a randomized trial developers believed AI sped them up while it slowed them",
+   "kind": "gap",
+   "why": "Cited from METR 2025; its 2026 follow-up says the result is superseded and unreliable. Not re-verified here."
+  },
+  {
+   "id": "learning-mode-order",
+   "quote": "Delegating first is the pattern that scored lowest on comprehension",
+   "kind": "gap",
+   "why": "Cited from Shen and Tamkin (arXiv 2601.20245) at abstract level; no outcome task checks that agents follow the order."
+  },
+  {
+   "id": "review-changes-behaviour",
+   "quote": "Run it for a week; then repeat.",
+   "kind": "gap",
+   "why": "No evidence yet that the weekly experiment loop improves anything; only 3 complete weeks of session data exist."
+  }
+ ]
+}

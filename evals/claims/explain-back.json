@@ -1,0 +1,65 @@
+{
+ "skill": "explain-back",
+ "claims": [
+  {
+   "id": "grounded-questions",
+   "quote": "Every question must quote the source verbatim; ungrounded questions are rejected.",
+   "kind": "tool",
+   "by": ["skills/explain-back/tests/test_explain_back.py"]
+  },
+  {
+   "id": "key-hidden",
+   "quote": "Questions and the answer key are stored separately so you do not see the key.",
+   "kind": "tool",
+   "by": ["skills/explain-back/tests/test_explain_back.py"]
+  },
+  {
+   "id": "score-computed",
+   "quote": "Credit quotes must appear in your answer; the score and gate are computed, not judged.",
+   "kind": "tool",
+   "by": ["skills/explain-back/tests/test_explain_back.py"]
+  },
+  {
+   "id": "spaced-due",
+   "quote": "`due` lists questions to retry at 2, 14, then 60 days after consecutive passes",
+   "kind": "tool",
+   "by": ["skills/explain-back/tests/test_explain_back.py"]
+  },
+  {
+   "id": "done-gate-check",
+   "quote": "exits 0 for a small change",
+   "kind": "tool",
+   "by": ["skills/explain-back/tests/test_explain_back.py"]
+  },
+  {
+   "id": "agent-never-answers",
+   "quote": "The agent is NEVER the answerer",
+   "kind": "gap",
+   "why": "A rule for the agent, not code: nothing stops an agent from answering for you, and no outcome task measures whether agents refuse to."
+  },
+  {
+   "id": "overconfidence-finding",
+   "quote": "Overconfidence is the finding that matters most.",
+   "kind": "policy",
+   "why": "A stated priority for reading the calibration output, not a true/false claim."
+  },
+  {
+   "id": "assisted-scored-lower",
+   "quote": "AI-assisted developers scored 15% lower on conceptual, code-reading and debugging questions",
+   "kind": "gap",
+   "why": "Cited from Shen and Tamkin (arXiv 2601.20245, n=52), read at abstract level only; not reproduced or re-verified in this repo."
+  },
+  {
+   "id": "retrieval-beats-restudy",
+   "quote": "taking a memory test improves long-term retention more than restudying",
+   "kind": "gap",
+   "why": "Cited from Roediger and Karpicke 2006 (lab studies on prose, abstract level only); the skill itself says transfer to code is assumed."
+  },
+  {
+   "id": "passing-round-improves-understanding",
+   "quote": "It is a nudge to understand what you are about to ship, not proof you do",
+   "kind": "gap",
+   "why": "No outcome task or live A/B measures whether running a round changes what the person understands."
+  }
+ ]
+}
