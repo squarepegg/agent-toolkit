@@ -27,7 +27,7 @@ Why: on one design project the agent that wrote eight rounds of design patches a
 6. **Reversibility** sets how much evidence a choice needs. Reversible (config, internal layout): data checks suffice. Hard to reverse (store, vendor, public contract): set `reversible: false` and add `attack_report` and `blind_check` (committed files from an independent attack round and an independent blind check). `eval.py` will not return DECISIVE without both; use TLC where the property can be modelled.
 7. **Owner.** Product or legal requirements go to their owner. The eval only checks options against them.
 8. **Blind screen** (`scripts/screen.sh`): a cheap model from another family sees only the decision file and the table. It lists unchecked criteria, mismatched checks, contradictions, missing options, registration problems. It never picks.
-9. **Record the losers.** In the brain decision file keep each rejected option, the check that rejected it, and a
+9. **Record the losers.** In the decision file keep each rejected option, the check that rejected it, and a
    `Revisit if:` line (the falsifier, as an observation with a number or date). A later session reads that line
    before reopening the decision; a choice with no `Revisit if:` can't be audited. Keep criteria separate in the
    table; never average security, reliability and speed into one score.
