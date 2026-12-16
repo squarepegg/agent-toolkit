@@ -20,6 +20,8 @@ Decide the tier per scenario before writing tests; mark the ones this layer cann
   Without them, the migrations' `REVOKE`s change nothing and every "direct table access is denied" test passes vacuously.
   A mutant that deletes the `REVOKE` caught this.
 - Callers are a role plus a user id (`SET ROLE`, `request.jwt.claim.sub`). `rpc(fn, args)` calls a public function by name.
+  Run each caller's whole sequence (set user, set role, query, reset role) exclusively, through a promise queue: on one shared
+  connection, overlapping callers (`Promise.all`) otherwise run a statement under another caller's role, e.g. as BYPASSRLS.
   Give tests an `admin` handle only for arranging state the API cannot reach (back-dating a row), never for assertions.
 - One connection: row locks and simultaneous writers cannot be observed. A "second caller at a stale revision" test checks the
   compare-and-swap logic, not a race. Say so in the scenario; add a real-Postgres CI job if the race is the promise.
@@ -49,7 +51,16 @@ ownership clause, flip a comparison), run the scenarios, restore, record killed 
 - Two rules rejecting the same input hide each other; the removed rule survives. Aim the input at one rule.
 - Equivalent mutants (a lock that only matters with two connections) are listed, not chased.
 
-## 6. Ship it as stacked PRs, one per guard mode
+## 6. Harness helpers must build what they claim
+A helper that builds state (a tier-N particle, a finished run) is part of the oracle. Review found three ways one went wrong:
+ids that the system's own randomness turns into something else (a rule that "ignites" new dust once a big object exists);
+a second call reusing ids the first call already used, so replay skips them silently; and an equality snapshot that omits a
+reward-bearing field, so a regression there passes. Choose ids that the rules cannot alter, make ids fresh per call, include every
+reward or unlock field in the snapshot, and assert the state a scenario depends on was actually reached (a cycle, a winner).
+Also order operations the way the system does: a test whose "late" operation carries an earlier logical counter than the ones it
+should follow is replayed in the wrong order and can never fail.
+
+## 7. Ship it as stacked PRs, one per guard mode
 `guard.py` allows different file classes per task, so a single branch that adds a dependency, a harness change, scenarios and
 docs fails as one PR. Split by class: gate and config (`task:dsl`), dependency and rules text (feature), harness (`task:dsl`),
 scenarios (`task:coverage`), docs (feature). Verify each commit with `guard.py --task <mode>` before pushing.

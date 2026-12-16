@@ -57,17 +57,27 @@ export async function openTestDb(): Promise<TestDb> {
     .sort();
   for (const f of files) await pg.exec(readFileSync(join(MIGRATIONS, f), "utf8"));
 
+  let tail: Promise<unknown> = Promise.resolve();
+  const exclusive = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = tail.then(fn, fn);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+
   const caller = (role: Role, uid: string | null): Caller => {
-    const query: Caller["query"] = async (sql, params = []) => {
-      await pg.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [uid ?? ""]);
-      await pg.exec(`SET ROLE ${role}`);
-      try {
-        const result = await pg.query(sql, params);
-        return result.rows as never;
-      } finally {
-        await pg.exec("RESET ROLE");
-      }
-    };
+    // set_config, SET ROLE, the query and RESET ROLE share one connection: run each caller's whole sequence alone, so
+    // overlapping callers (Promise.all) can never run a statement under another caller's role or user.
+    const query: Caller["query"] = (sql, params = []) =>
+      exclusive(async () => {
+        await pg.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [uid ?? ""]);
+        await pg.exec(`SET ROLE ${role}`);
+        try {
+          const result = await pg.query(sql, params);
+          return result.rows as never;
+        } finally {
+          await pg.exec("RESET ROLE");
+        }
+      });
     return {
       query,
       async rpc(fn, args = {}) {

@@ -5,7 +5,7 @@
 
 Config (repo root): {"scenarios": ["features/**"], "high_risk": ["src/auth/**", "migrations/**"]}
 Tier is high when any changed file matches `scenarios` or `high_risk`; otherwise low.
-Files come from `git diff --name-only REF`, --files, or stdin lines.
+Files come from `git diff --name-only --no-renames -z REF`, --files, or stdin lines.
 Exit 0: low tier, or high tier with --approved. Exit 1: high tier without --approved. Exit 2: usage/config error.
 """
 import json, re, subprocess, sys
@@ -39,9 +39,9 @@ def main(argv):
     if "--files" in argv:
         files = [a for a in argv[argv.index("--files") + 1:] if not a.startswith("--")]
     elif opt("--base"):
-        r = subprocess.run(["git", "diff", "--name-only", opt("--base")], capture_output=True, text=True)
+        r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", opt("--base")], capture_output=True, text=True)
         if r.returncode: print("risk_gate: git diff failed: " + r.stderr.strip()); return 2
-        files = r.stdout.split()
+        files = [f for f in r.stdout.split("\0") if f]  # -z: exact paths; --no-renames: a move lists both the old and the new path
     else:
         files = sys.stdin.read().split()
     hits = reasons(files, cfg)

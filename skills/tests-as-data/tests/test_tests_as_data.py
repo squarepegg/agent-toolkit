@@ -70,6 +70,18 @@ class Guard(unittest.TestCase):
                                capture_output=True, text=True, cwd=d)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
+    def test_git_base_sees_the_source_of_a_rename(self):
+        with tempfile.TemporaryDirectory() as d:
+            g = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.email=t@t", "-c", "user.name=t", *a], check=True, capture_output=True)
+            def w(rel, s):
+                with open(os.path.join(d, rel), "w") as f: f.write(s)
+            g("init", "-q"); os.makedirs(os.path.join(d, "d")); w("d/x.csv", "a\nb\nc\nd\n")
+            w("c.json", '{"data": ["d/**"]}'); g("add", "."); g("commit", "-qm", "1")
+            g("mv", "d/x.csv", "moved.csv")  # destination is production code; the source is data
+            r = subprocess.run([sys.executable, os.path.join(SK, "scripts/guard.py"), "--task", "refactor", "--config", os.path.join(d, "c.json"), "--base", "HEAD"],
+                               capture_output=True, text=True, cwd=d)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("d/x.csv", r.stdout)
+
 
 def upper(text=None, s=None):
     return (text if text is not None else s).upper()

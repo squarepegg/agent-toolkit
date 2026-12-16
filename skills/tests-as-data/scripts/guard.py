@@ -5,7 +5,7 @@
 
 Config (repo root): {"data": ["tests/data/**"], "golden": ["tests/golden/**"], "runner": ["tests/runner/**"],
                      "scenario": ["acceptance/**"]}   # "scenario" is optional: the human-owned contract
-Anything not matched is production code. Files come from `git diff --name-only REF` (default: stdin lines) or --files.
+Anything not matched is production code. Files come from `git diff --name-only --no-renames -z REF` (default: stdin lines) or --files.
 Exit 0 ok, 1 violation(s), 2 usage/config error.
 """
 import json, re, subprocess, sys
@@ -50,9 +50,9 @@ def main(argv):
     if "--files" in argv:
         files = [a for a in argv[argv.index("--files") + 1:] if not a.startswith("--")]
     elif opt("--base"):
-        r = subprocess.run(["git", "diff", "--name-only", opt("--base")], capture_output=True, text=True)
+        r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", opt("--base")], capture_output=True, text=True)
         if r.returncode: print("guard: git diff failed: " + r.stderr.strip()); return 2
-        files = r.stdout.split()
+        files = [f for f in r.stdout.split("\0") if f]  # -z: exact paths; --no-renames: a move lists both the old and the new path
     else:
         files = sys.stdin.read().split()
     bad = violations(task, files, cfg)

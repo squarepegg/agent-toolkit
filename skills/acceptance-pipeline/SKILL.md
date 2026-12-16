@@ -48,7 +48,8 @@ A hook is feedback; CI is the wall. `templates/acceptance.yml` runs three jobs:
    changing the DSL/drivers or CI needs `task:dsl`.
 2. **risk-tier**: `scripts/risk_gate.py` classifies the diff. A diff that touches scenarios or any `high_risk` path (auth,
    payments, schema/migrations, permissions) and the gate's own files (workflow, vendored scripts, both configs) are tier `high`;
-   it fails unless an approval flag is passed (a maintainer-only label, or a CODEOWNERS review). Everything else is tier `low` and may auto-merge once green.
+   it fails unless an approval flag is passed (a maintainer-only label, or a CODEOWNERS review). Bind approval to the diff: a push
+   removes the label and does not count it, and label changes re-run the jobs. Rename-safe: the diff lists both the old and new path. Everything else is tier `low` and may auto-merge once green.
 3. **acceptance**: the scenario suite, as its own job with its own name, run against a deployed production-like instance
    when one exists. A red `acceptance` job means the behaviour is wrong; a red `contract-guard`/`risk-tier` job means the
    contract changed. Different jobs, different owners; never "fix" one by editing the other.

@@ -35,6 +35,17 @@ class RiskGate(unittest.TestCase):
     def test_missing_config_is_usage_error(self):
         self.assertEqual(run(["a"], cfg=None)[0], 2)
 
+    def test_rename_of_a_high_risk_file_is_still_high(self):
+        with tempfile.TemporaryDirectory() as d:
+            g = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.email=t@t", "-c", "user.name=t", *a], check=True, capture_output=True)
+            os.makedirs(os.path.join(d, "src", "auth"))
+            with open(os.path.join(d, "src", "auth", "login.py"), "w") as fh: fh.write("a\nb\nc\nd\n")
+            with open(os.path.join(d, ".acceptance.json"), "w") as fh: json.dump(CFG, fh)
+            g("init", "-q"); g("add", "."); g("commit", "-qm", "1")
+            g("mv", "src/auth/login.py", "login.py")  # the destination matches nothing; the source is high risk
+            r = subprocess.run([sys.executable, SCRIPT, "--base", "HEAD"], capture_output=True, text=True, cwd=d)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("src/auth/login.py", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
