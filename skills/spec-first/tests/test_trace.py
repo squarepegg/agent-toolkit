@@ -127,6 +127,20 @@ class Trace(unittest.TestCase):
             "C3 [R3]: manual: try a dirty publish -> see: it refuses", "C3 [R3]: `bash scripts/check-tag.sh` -> exit 0; stdout contains \"tagged\"").replace(
             old, "`%s` -> exit 0" % cmd)
 
+    def test_a_colon_suffixed_script_is_another_command(self):
+        put(self.repo, "specs/r.md", self.spec_with("npm run test"))
+        self.ci("bash scripts/check-tag.sh", "npm run test:unit")
+        self.assertIn("E1 [always]: C4 is not found", self.run_trace()[1])
+        self.ci("bash scripts/check-tag.sh", "npm run test")
+        self.assertEqual(self.run_trace()[0], 0)
+
+    def test_commented_out_commands_are_not_enforcement(self):
+        put(self.repo, "specs/r.md", self.spec_with("make verify"))
+        put(self.repo, ".github/workflows/ci.yml", "jobs:\n  t:\n    steps:\n      - run: bash scripts/check-tag.sh\n      # - run: make verify\n")
+        self.assertIn("E1 [always]: C4 is not found", self.run_trace()[1])
+        put(self.repo, ".github/workflows/ci.yml", "jobs:\n  t:\n    steps:\n      - run: bash scripts/check-tag.sh\n      - run: make verify  # the gate\n")
+        self.assertEqual(self.run_trace()[0], 0)                                   # a trailing comment does not hide a real command
+
     def test_an_interpreter_path_is_not_the_check(self):
         put(self.repo, "specs/r.md", self.spec_with("/usr/bin/python3 scripts/check-old.py"))
         self.ci("bash scripts/check-tag.sh", "/usr/bin/python3 scripts/other.py")                   # same interpreter, a different script

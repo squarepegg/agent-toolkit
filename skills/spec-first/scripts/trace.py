@@ -70,7 +70,12 @@ def in_text(cmd, text):
     if not toks:
         return False
     body = r"[\s,\"']+".join(r"(?:\./)?" + re.escape(t) for t in toks)
-    return re.search(r"(?:^|[\s\"'=:(;&|\[,`])" + body + r"(?![\w./-])", text) is not None
+    return re.search(r"(?:^|[\s\"'=:(;&|\[,`])" + body + r"(?![\w./:-])", text) is not None   # `:` too: `npm run test:unit` is another script
+
+
+def strip_comments(text):
+    """Drop `# ...` (a whole line or a trailing comment after whitespace): a commented-out command is not enforcement."""
+    return "\n".join(re.sub(r"(^|\s)#.*$", r"\1", line) for line in text.splitlines())
 
 
 def read_text(path):
@@ -122,7 +127,7 @@ def audit(sp, repo, tests, enforced_in, require_tags):
         for i in c["covers"]:
             by_id.setdefault(i, []).append(c)
     files = enforcement_files(repo, enforced_in)
-    texts = {f: (read_text(f) or "") for f in files}
+    texts = {f: strip_comments(read_text(f) or "") for f in files}
     mandatory = judgment = untagged = 0
     for i in order:
         t = tag_of(rules[i])
