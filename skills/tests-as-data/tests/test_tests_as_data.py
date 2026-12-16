@@ -29,6 +29,13 @@ class Guard(unittest.TestCase):
         for task, f, ok in GUARD:
             self.assertEqual(not guard.violations(task, [f], CFG), ok, (task, f))
 
+    def test_scenario_class_is_locked_in_feature_and_refactor_tasks(self):
+        cfg = {"scenario": ["acceptance/**"]}
+        self.assertTrue(guard.violations("feature", ["acceptance/a.test.js"], cfg))
+        self.assertTrue(guard.violations("refactor", ["acceptance/a.test.js"], cfg))
+        self.assertFalse(guard.violations("coverage", ["acceptance/a.test.js"], cfg))
+        self.assertFalse(guard.violations("dsl", ["acceptance/a.test.js"], cfg))
+
     def test_runner_wins_over_data_when_both_match(self):
         cfg = {"data": ["tests/**"], "runner": ["tests/runner/**"]}
         self.assertEqual(guard.classify("tests/runner/a.py", cfg), "runner")

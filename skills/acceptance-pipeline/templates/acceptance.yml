@@ -1,0 +1,41 @@
+# Copy to .github/workflows/acceptance.yml. Adjust SKILLS path, check command and approval mechanism.
+# Config files at repo root: .tests-as-data.json (guard.py) and .acceptance.json (risk_gate.py).
+name: acceptance
+on: pull_request
+env:
+  SKILLS: .claude/skills            # where tests-as-data and acceptance-pipeline live in this repo
+jobs:
+  contract-guard:                   # red = the PR touched files this task type may not change
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      # Task type comes from a PR label (task:refactor | task:coverage | task:dsl); default feature (strictest for scenarios).
+      - env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+        run: |
+          TASK=feature
+          case " $LABELS " in
+            *" task:refactor "*) TASK=refactor ;;
+            *" task:coverage "*) TASK=coverage ;;
+            *" task:dsl "*) TASK=dsl ;;
+          esac
+          python3 $SKILLS/tests-as-data/scripts/guard.py --task "$TASK" --base origin/${{ github.base_ref }}
+
+  risk-tier:                        # red = scenarios or high-risk paths changed without maintainer approval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      # Approval = a label only maintainers can apply. Swap for a CODEOWNERS-required review if preferred.
+      - run: |
+          APPROVED=""
+          if [ "${{ contains(github.event.pull_request.labels.*.name, 'contract-approved') }}" = "true" ]; then APPROVED="--approved"; fi
+          python3 $SKILLS/acceptance-pipeline/scripts/risk_gate.py --base origin/${{ github.base_ref }} $APPROVED
+
+  acceptance:                       # red = behaviour is wrong. Separate job so it is never confused with a contract change.
+    runs-on: ubuntu-latest
+    needs: []                       # add a deploy-to-preview job here and point the suite at it when one exists
+    steps:
+      - uses: actions/checkout@v4
+      - run: make check             # the one command that defines done; replace with the scenario suite command

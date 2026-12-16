@@ -3,7 +3,8 @@
 
   guard.py --task feature|refactor|coverage|dsl [--base REF] [--config .tests-as-data.json] [--files a b ...]
 
-Config (repo root): {"data": ["tests/data/**"], "golden": ["tests/golden/**"], "runner": ["tests/runner/**"]}
+Config (repo root): {"data": ["tests/data/**"], "golden": ["tests/golden/**"], "runner": ["tests/runner/**"],
+                     "scenario": ["acceptance/**"]}   # "scenario" is optional: the human-owned contract
 Anything not matched is production code. Files come from `git diff --name-only REF` (default: stdin lines) or --files.
 Exit 0 ok, 1 violation(s), 2 usage/config error.
 """
@@ -12,10 +13,10 @@ import json, re, subprocess, sys
 ALLOWED = {  # task -> classes that may change
     "feature": {"production", "data", "golden"},
     "refactor": {"production"},
-    "coverage": {"data", "golden"},
-    "dsl": {"data", "golden", "runner"},
+    "coverage": {"data", "golden", "scenario"},
+    "dsl": {"data", "golden", "runner", "scenario"},
 }
-ORDER = ("runner", "golden", "data")  # first match wins: the most protected class
+ORDER = ("runner", "scenario", "golden", "data")  # first match wins: the most protected class
 
 
 def glob_re(g):
