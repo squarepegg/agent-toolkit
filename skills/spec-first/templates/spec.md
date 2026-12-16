@@ -20,6 +20,7 @@ Status: draft
 
 ## Constraints
 - Reference: <a file that already does a similar thing>
+- Structure: agent-owned inside this change; only the checks below constrain it
 - Tests: tests/**, **/*_test.*
 
 ## Checks
