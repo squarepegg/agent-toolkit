@@ -1,0 +1,3 @@
+{"pins": ["an executable oracle the implementer cannot rewrite", "see each red for the right reason", "CI is the wall", "Never derive the contract from existing code", "never \"fix\" one by editing the other", "Server layer"],
+ "max_chars": 9000,
+ "refs": ["spec-first", "tests-as-data", "done-gate", "adversarial-sdlc"]}

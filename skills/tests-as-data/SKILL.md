@@ -42,7 +42,8 @@ Bigger steps than classic TDD are fine: a table of 10 rows, then the implementat
 
 ## 3. Protect the contract
 Which files may change depends on the task. Declare the classes once in `.tests-as-data.json`
-(`{"data": [globs], "golden": [globs], "runner": [globs]}`; everything else is production code) and check the diff:
+(`{"data": [globs], "golden": [globs], "runner": [globs], "scenario": [globs]}`; everything else is production code;
+`scenario` is optional: the human-owned acceptance contract, changeable only in `coverage` and `dsl` tasks) and check the diff:
 
 | Task | production | data | golden | runner |
 |---|---|---|---|---|

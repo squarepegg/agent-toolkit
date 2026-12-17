@@ -1,0 +1,22 @@
+name: acceptance-pipeline
+on:
+  push:
+    paths: ["skills/acceptance-pipeline/**", "skills/tests-as-data/**", ".github/workflows/acceptance-pipeline.yml"]
+  pull_request:
+    paths: ["skills/acceptance-pipeline/**", "skills/tests-as-data/**", ".github/workflows/acceptance-pipeline.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: git config --global user.email ci@example.com && git config --global user.name ci
+      - name: risk gate
+        run: uv run --no-project --python ${{ matrix.python }} skills/acceptance-pipeline/tests/test_risk_gate.py
+      - name: tests-as-data guard (scenario class)
+        run: uv run --no-project --python ${{ matrix.python }} skills/tests-as-data/tests/test_tests_as_data.py

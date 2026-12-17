@@ -29,6 +29,13 @@ class Guard(unittest.TestCase):
         for task, f, ok in GUARD:
             self.assertEqual(not guard.violations(task, [f], CFG), ok, (task, f))
 
+    def test_scenario_class_is_locked_in_feature_and_refactor_tasks(self):
+        cfg = {"scenario": ["acceptance/**"]}
+        self.assertTrue(guard.violations("feature", ["acceptance/a.test.js"], cfg))
+        self.assertTrue(guard.violations("refactor", ["acceptance/a.test.js"], cfg))
+        self.assertFalse(guard.violations("coverage", ["acceptance/a.test.js"], cfg))
+        self.assertFalse(guard.violations("dsl", ["acceptance/a.test.js"], cfg))
+
     def test_runner_wins_over_data_when_both_match(self):
         cfg = {"data": ["tests/**"], "runner": ["tests/runner/**"]}
         self.assertEqual(guard.classify("tests/runner/a.py", cfg), "runner")
@@ -62,6 +69,18 @@ class Guard(unittest.TestCase):
             r = subprocess.run([sys.executable, os.path.join(SK, "scripts/guard.py"), "--task", "refactor", "--config", os.path.join(d, "c.json"), "--base", "HEAD"],
                                capture_output=True, text=True, cwd=d)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_git_base_sees_the_source_of_a_rename(self):
+        with tempfile.TemporaryDirectory() as d:
+            g = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.email=t@t", "-c", "user.name=t", *a], check=True, capture_output=True)
+            def w(rel, s):
+                with open(os.path.join(d, rel), "w") as f: f.write(s)
+            g("init", "-q"); os.makedirs(os.path.join(d, "d")); w("d/x.csv", "a\nb\nc\nd\n")
+            w("c.json", '{"data": ["d/**"]}'); g("add", "."); g("commit", "-qm", "1")
+            g("mv", "d/x.csv", "moved.csv")  # destination is production code; the source is data
+            r = subprocess.run([sys.executable, os.path.join(SK, "scripts/guard.py"), "--task", "refactor", "--config", os.path.join(d, "c.json"), "--base", "HEAD"],
+                               capture_output=True, text=True, cwd=d)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("d/x.csv", r.stdout)
 
 
 def upper(text=None, s=None):
