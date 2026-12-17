@@ -1,53 +1,81 @@
-# Copy to .github/workflows/acceptance.yml. Adjust SKILLS path, check command and approval mechanism.
-# Config files at repo root: .tests-as-data.json (guard.py) and .acceptance.json (risk_gate.py).
+# Copy to .github/workflows/acceptance.yml. Adjust SKILLS, make check and the owner check for your repository.
 name: acceptance
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]   # labels are inputs (task type, approval): re-run when they change
-env:
-  SKILLS: .claude/skills            # where tests-as-data and acceptance-pipeline live in this repo
-jobs:
-  contract-guard:                   # red = the PR touched files this task type may not change
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      # Task type comes from a PR label (task:refactor | task:coverage | task:dsl); default feature (strictest for scenarios).
-      - env:
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
-        run: |
-          TASK=feature
-          case " $LABELS " in
-            *" task:refactor "*) TASK=refactor ;;
-            *" task:coverage "*) TASK=coverage ;;
-            *" task:dsl "*) TASK=dsl ;;
-          esac
-          python3 $SKILLS/tests-as-data/scripts/guard.py --task "$TASK" --base origin/${{ github.base_ref }}
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: acceptance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
-  risk-tier:                        # red = scenarios or high-risk paths changed without maintainer approval of THIS diff
+env:
+  SKILLS: .claude/skills
+jobs:
+  contract-guard:
     runs-on: ubuntu-latest
-    permissions: { contents: read, pull-requests: write }   # write only to drop a stale approval label
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      # Approval = a label only maintainers can apply (or swap for a CODEOWNERS-required review). It is bound to the diff it was
-      # given for: a push (synchronize) never counts the label and removes it, so the owner re-applies it after reviewing the new head.
-      - env:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &policy
+        name: Load policy from the exact PR base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^1)" = "$BASE"
+          # Only the initial installation has no trusted policy. It must always get owner review.
+          if ! git cat-file -e "$BASE:.github/workflows/acceptance.yml"; then
+            echo '::warning::Bootstrapping acceptance policy. Review the workflow, scripts and configs manually.'
+            echo 'BOOTSTRAP=true' >> "$GITHUB_ENV"
+            BASE=HEAD
+          fi
+          for file in "$SKILLS/tests-as-data/scripts/guard.py" "$SKILLS/acceptance-pipeline/scripts/risk_gate.py" .tests-as-data.json .acceptance.json; do
+            git show "$BASE:$file" > "$RUNNER_TEMP/${file##*/}"
+          done
+      - name: Enforce both existing and proposed protection rules
+        run: |
+          task=$(jq -r '[.pull_request.labels[].name | select(IN("task:refactor", "task:coverage", "task:dsl"))] |
+            if length > 1 then error("Choose one task label") else (.[0] // "task:feature" | split(":")[1]) end' "$GITHUB_EVENT_PATH")
+          for config in "$RUNNER_TEMP/.tests-as-data.json" .tests-as-data.json; do
+            python3 -I "$RUNNER_TEMP/guard.py" --task "$task" --base HEAD^1 --config "$config"
+          done
+
+  risk-tier:
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *policy
+      # A label left over from another revision is not approval. Only the owner's
+      # label event can authorize its own head/base pair. No job edits labels.
+      - name: Verify owner label against the live PR
+        if: github.run_attempt == '1' && github.event.action == 'labeled' && github.event.label.name == 'contract-approved' && github.event.sender.id == github.event.repository.owner.id
+        env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          LABELED: ${{ contains(github.event.pull_request.labels.*.name, 'contract-approved') }}
-          ACTION: ${{ github.event.action }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          APPROVED=""
-          if [ "$LABELED" = "true" ]; then
-            if [ "$ACTION" = "synchronize" ]; then gh pr edit "$PR" --remove-label contract-approved; else APPROVED="--approved"; fi
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" | jq -e --slurpfile event "$GITHUB_EVENT_PATH" '
+            .state == "open" and .head.sha == $event[0].pull_request.head.sha and
+            .base.ref == $event[0].pull_request.base.ref and .base.sha == $event[0].pull_request.base.sha and
+            any(.labels[]; .name == "contract-approved")'
+          echo 'APPROVAL=--approved' >> "$GITHUB_ENV"
+      - name: Require owner approval for protected changes
+        run: |
+          if [[ ${BOOTSTRAP:-} == true && -z ${APPROVAL:-} ]]; then
+            echo '::error::Initial installation requires owner review. Apply contract-approved after reviewing this revision.'
+            exit 1
           fi
-          python3 $SKILLS/acceptance-pipeline/scripts/risk_gate.py --base origin/${{ github.base_ref }} $APPROVED
+          for config in "$RUNNER_TEMP/.acceptance.json" .acceptance.json; do
+            python3 -I "$RUNNER_TEMP/risk_gate.py" --base HEAD^1 --config "$config" ${APPROVAL:-}
+          done
 
-  acceptance:                       # red = behaviour is wrong. Separate job so it is never confused with a contract change.
+  acceptance:
     runs-on: ubuntu-latest
-    needs: []                       # add a deploy-to-preview job here and point the suite at it when one exists
     steps:
       - uses: actions/checkout@v4
-      - run: make check             # the one command that defines done; replace with the scenario suite command
+        with: { persist-credentials: false }
+      - run: make check

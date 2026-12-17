@@ -5,7 +5,7 @@
 
 Config (repo root): {"data": ["tests/data/**"], "golden": ["tests/golden/**"], "runner": ["tests/runner/**"],
                      "scenario": ["acceptance/**"]}   # "scenario" is optional: the human-owned contract
-Anything not matched is production code. Files come from `git diff --name-only --no-renames -z REF` (default: stdin lines) or --files.
+Anything not matched is production code. --base compares the working tree to the merge base with REF (default: stdin lines).
 Exit 0 ok, 1 violation(s), 2 usage/config error.
 """
 import json, re, subprocess, sys
@@ -27,7 +27,7 @@ def glob_re(g):
         elif g[i] == "*": out += "[^/]*"; i += 1
         elif g[i] == "?": out += "[^/]"; i += 1
         else: out += re.escape(g[i]); i += 1
-    return re.compile("^" + out + "$")
+    return re.compile(r"\A" + out + r"\Z", re.DOTALL)
 
 
 def classify(path, cfg):
@@ -50,11 +50,11 @@ def main(argv):
     if "--files" in argv:
         files = [a for a in argv[argv.index("--files") + 1:] if not a.startswith("--")]
     elif opt("--base"):
-        r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", opt("--base")], capture_output=True, text=True)
-        if r.returncode: print("guard: git diff failed: " + r.stderr.strip()); return 2
-        files = [f for f in r.stdout.split("\0") if f]  # -z: exact paths; --no-renames: a move lists both the old and the new path
+        r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", "--merge-base", opt("--base"), "--"], capture_output=True)
+        if r.returncode: print("guard: git diff failed: " + r.stderr.decode(errors="replace").strip()); return 2
+        files = r.stdout.decode(errors="surrogateescape").split("\0")[:-1]
     else:
-        files = sys.stdin.read().split()
+        files = sys.stdin.read().splitlines()
     bad = violations(task, files, cfg)
     for f, c in bad: print(f"FAIL {f}: {c} files may not change in a {task} task")
     print(f"guard: task={task} files={len(files)} violations={len(bad)}")

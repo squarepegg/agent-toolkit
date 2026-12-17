@@ -33,8 +33,12 @@ export type Role = "anon" | "authenticated" | "service_role";
 /** One caller of the database: an anonymous visitor, a signed-in player, or the server's privileged client. */
 export interface Caller {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
-  /** Calls a public function by name, like `supabase.rpc`. Rejects with the database's error message. */
-  rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T>;
+  /** Scalar RPCs only. Arrays default to JSONB; name SQL array arguments explicitly. */
+  rpc<T = unknown>(
+    fn: string,
+    args?: Record<string, unknown>,
+    arrayTypes?: Record<string, string>,
+  ): Promise<T>;
 }
 
 export interface TestDb {
@@ -80,11 +84,29 @@ export async function openTestDb(): Promise<TestDb> {
       });
     return {
       query,
-      async rpc(fn, args = {}) {
+      async rpc(fn, args = {}, arrayTypes = {}) {
         const names = Object.keys(args);
-        const isJson = (v: unknown) => v !== null && typeof v === "object";
-        const params = names.map((n, i) => `${n} => $${i + 1}${isJson(args[n]) ? "::jsonb" : ""}`);
-        const values = names.map((n) => (isJson(args[n]) ? JSON.stringify(args[n]) : args[n]));
+        if (![fn, ...names].every((name) => /^[a-z_][a-z0-9_]*$/.test(name)))
+          throw new Error("Use query() for quoted identifiers");
+        const signatures = await query<{ scalar: boolean }>(
+          `SELECT NOT p.proretset AND t.typtype <> 'c' AND t.typname <> 'record' AS scalar
+             FROM pg_proc p JOIN pg_type t ON t.oid = p.prorettype
+            WHERE p.pronamespace = 'public'::regnamespace AND p.proname = $1`,
+          [fn],
+        );
+        if (signatures.length !== 1 || !signatures[0]?.scalar)
+          throw new Error("Use query() for overloaded, set or table RPCs");
+        const values: unknown[] = [];
+        const params = names.map((name, i) => {
+          const value = args[name];
+          const arrayType = Object.hasOwn(arrayTypes, name) ? arrayTypes[name] : undefined;
+          if (arrayType !== undefined && !/^[a-z_][a-z0-9_]*\[\]$/.test(arrayType))
+            throw new Error("Expected an SQL array type, e.g. uuid[]");
+          const json = !arrayType && value !== null && typeof value === "object";
+          values.push(json ? JSON.stringify(value) : value);
+          const cast = arrayType ? `::${arrayType}` : json ? "::jsonb" : "";
+          return `${name} => $${i + 1}${cast}`;
+        });
         const rows = await query<Record<string, unknown>>(
           `SELECT public.${fn}(${params.join(", ")}) AS result`,
           values,

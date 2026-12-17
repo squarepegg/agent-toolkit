@@ -35,6 +35,16 @@ class RiskGate(unittest.TestCase):
     def test_missing_config_is_usage_error(self):
         self.assertEqual(run(["a"], cfg=None)[0], 2)
 
+    def test_stdin_keeps_spaces_in_a_protected_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            config = os.path.join(d, ".acceptance.json")
+            with open(config, "w") as fh:
+                json.dump({"scenarios": ["acceptance tests/**"]}, fh)
+            result = subprocess.run([sys.executable, SCRIPT, "--config", config],
+                                    input="acceptance tests/cart.feature\n", text=True, capture_output=True)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("HIGH acceptance tests/cart.feature", result.stdout)
+
     def test_rename_of_a_high_risk_file_is_still_high(self):
         with tempfile.TemporaryDirectory() as d:
             g = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.email=t@t", "-c", "user.name=t", *a], check=True, capture_output=True)

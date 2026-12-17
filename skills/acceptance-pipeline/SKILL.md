@@ -46,10 +46,12 @@ A hook is feedback; CI is the wall. `templates/acceptance.yml` runs three jobs:
    default `feature`). In `.tests-as-data.json` put scenarios under `scenario`, and DSL/drivers, CI config and the gate's own
    config under `runner`. Then a `feature` PR cannot touch the contract or the gate; adding scenarios needs `task:coverage`,
    changing the DSL/drivers or CI needs `task:dsl`.
-2. **risk-tier**: `scripts/risk_gate.py` classifies the diff. A diff that touches scenarios or any `high_risk` path (auth,
-   payments, schema/migrations, permissions) and the gate's own files (workflow, vendored scripts, both configs) are tier `high`;
-   it fails unless an approval flag is passed (a maintainer-only label, or a CODEOWNERS review). Bind approval to the diff: a push
-   removes the label and does not count it, and label changes re-run the jobs. Rename-safe: the diff lists both the old and new path. Everything else is tier `low` and may auto-merge once green.
+2. **risk-tier**: `scripts/risk_gate.py` classifies the diff. In `.acceptance.json` explicitly list the scenario globs under
+   `scenarios` and every runner glob (including the workflow, scripts and both configs), auth, payments, migrations and
+   permissions under `high_risk`. Unlisted files are low risk. A high-risk diff fails unless an approval flag is passed.
+   The template uses the personal repo owner's `contract-approved` label event on the current head and base. Apply it last:
+   after any update, remove and reapply it following review. For an organization, replace the owner check with your reviewer policy.
+   Rename-safe: the diff lists both the old and new path.
 3. **acceptance**: the scenario suite, as its own job with its own name, run against a deployed production-like instance
    when one exists. A red `acceptance` job means the behaviour is wrong; a red `contract-guard`/`risk-tier` job means the
    contract changed. Different jobs, different owners; never "fix" one by editing the other.

@@ -5,7 +5,7 @@
 
 Config (repo root): {"scenarios": ["features/**"], "high_risk": ["src/auth/**", "migrations/**"]}
 Tier is high when any changed file matches `scenarios` or `high_risk`; otherwise low.
-Files come from `git diff --name-only --no-renames -z REF`, --files, or stdin lines.
+--base compares the working tree to the merge base with REF. Alternatively use --files or stdin lines.
 Exit 0: low tier, or high tier with --approved. Exit 1: high tier without --approved. Exit 2: usage/config error.
 """
 import json, re, subprocess, sys
@@ -19,7 +19,7 @@ def glob_re(g):
         elif g[i] == "*": out += "[^/]*"; i += 1
         elif g[i] == "?": out += "[^/]"; i += 1
         else: out += re.escape(g[i]); i += 1
-    return re.compile("^" + out + "$")
+    return re.compile(r"\A" + out + r"\Z", re.DOTALL)
 
 
 def reasons(files, cfg):
@@ -39,11 +39,11 @@ def main(argv):
     if "--files" in argv:
         files = [a for a in argv[argv.index("--files") + 1:] if not a.startswith("--")]
     elif opt("--base"):
-        r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", opt("--base")], capture_output=True, text=True)
-        if r.returncode: print("risk_gate: git diff failed: " + r.stderr.strip()); return 2
-        files = [f for f in r.stdout.split("\0") if f]  # -z: exact paths; --no-renames: a move lists both the old and the new path
+        r = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", "--merge-base", opt("--base"), "--"], capture_output=True)
+        if r.returncode: print("risk_gate: git diff failed: " + r.stderr.decode(errors="replace").strip()); return 2
+        files = r.stdout.decode(errors="surrogateescape").split("\0")[:-1]
     else:
-        files = sys.stdin.read().split()
+        files = sys.stdin.read().splitlines()
     hits = reasons(files, cfg)
     tier = "high" if hits else "low"
     for f, k in hits: print(f"HIGH {f}: matches {k}")

@@ -19,7 +19,9 @@ Decide the tier per scenario before writing tests; mark the ones this layer cann
 - **Grant the API roles the platform's default privileges** (`ALTER DEFAULT PRIVILEGES ... GRANT ALL ... TO anon, authenticated`).
   Without them, the migrations' `REVOKE`s change nothing and every "direct table access is denied" test passes vacuously.
   A mutant that deletes the `REVOKE` caught this.
-- Callers are a role plus a user id (`SET ROLE`, `request.jwt.claim.sub`). `rpc(fn, args)` calls a public function by name.
+- Callers are a role plus a user id (`SET ROLE`, `request.jwt.claim.sub`). `rpc(fn, args)` calls a scalar public function.
+  Pass SQL arrays explicitly, e.g. `rpc("lookup", { ids }, { ids: "uuid[]" })`; untyped arrays are JSONB.
+  For set, table or overloaded functions use `query("SELECT * FROM public.lookup($1::uuid[])", [ids])` and check every row.
   Run each caller's whole sequence (set user, set role, query, reset role) exclusively, through a promise queue: on one shared
   connection, overlapping callers (`Promise.all`) otherwise run a statement under another caller's role, e.g. as BYPASSRLS.
   Give tests an `admin` handle only for arranging state the API cannot reach (back-dating a row), never for assertions.
