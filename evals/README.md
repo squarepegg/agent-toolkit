@@ -46,6 +46,14 @@ with all three arms. If it is a convention, mark it `policy` with a `why`. If it
 `gap` with a `why`; gaps show up in STATUS.md. If the quoted text changes, CI fails until the claim is re-mapped. Every
 `## Hard rules` item needs a claim.
 
+## Rule pruning (after each model release)
+
+Rules written for a weaker model can constrain a stronger one. `python3 evals/prune.py list` splits the claims into
+`keep` (witness/tool: enforced by code) and `review` (gap/model/policy: text that only steers the agent).
+`prune.py ablate SKILL CLAIM --out DIR` writes the skill without that claim's text; run the same outcome task on the full
+and ablated skill with the model pinned, and delete the rule unless the full skill wins (`outcome/verdict.py`). Record
+the model id with the result. Only the ablation step is free; the comparison costs tokens.
+
 ## B. Outcome tasks (laptop)
 
 A task (`evals/outcome/task_*.py`) is a fixture repo, a prompt, a scripted user, a deterministic grader, and a

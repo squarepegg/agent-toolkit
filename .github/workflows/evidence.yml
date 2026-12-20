@@ -42,3 +42,5 @@ jobs:
         run: uv run --no-project --python ${{ matrix.python }} evals/status.py --check
       - name: the evidence tooling cannot be fooled
         run: uv run --no-project --python ${{ matrix.python }} evals/test_evidence.py
+      - name: rule pruning tool
+        run: uv run --no-project --python ${{ matrix.python }} evals/test_prune.py
